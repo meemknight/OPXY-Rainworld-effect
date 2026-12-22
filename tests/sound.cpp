@@ -167,5 +167,57 @@ int main() {
         double power=re*re+im*im; if(power>peak[mode]) peak[mode]=power;
     }
     if(!check(peak[0]>peak[1]*4,"low tone should add an octave-down alias image")) return 1;
+    // A held level must still produce moving grit, centered for mono input.
+    initialize(s); p[0]=0; p[3]=0x7fffffff; p[4]=773094113;
+    for(unsigned b=0;b<80;++b) {
+        for(unsigned n=0;n<64;++n) l[n]=r[n]=0x10000000;
+        block();
+    }
+    bool varying=false;
+    for(unsigned n=0;n<64;++n) {
+        varying |= l[n]!=l[0];
+        if(!check(l[n]==r[n],"dither must keep a centered source centered")) return 1;
+    }
+    if(!check(varying,"noise must not lock to a constant sample")) return 1;
+
+    // The spatial sends should reject a sustained DC level after settling.
+    initialize(s); p[4]=0; p[6]=0x7fffffff;
+    for(unsigned b=0;b<80;++b) {
+        for(unsigned n=0;n<64;++n) l[n]=r[n]=0x10000000;
+        block();
+    }
+    for(unsigned n=0;n<64;++n)
+        if(!check(std::abs(l[n])<150000 && std::abs(r[n])<150000,"bass in spread return")) return 1;
+
+    // At a low clock, measure leakage of a bass fundamental into Alias.
+    initialize(s); p[6]=0; p[0]=p[2]=0x7fffffff; p[1]=0;
+    double in_phase=0, quadrature=0;
+    for(unsigned b=0;b<160;++b) {
+        for(unsigned n=0;n<64;++n)
+            l[n]=r[n]=static_cast<opxy::i32>(200000000.0*std::sin((64*b+n)*6.283185307179586/400));
+        block();
+        if(b<35) continue;
+        for(unsigned n=0;n<64;++n) {
+            double phase=(64*b+n)*6.283185307179586/400;
+            in_phase+=l[n]*std::sin(phase);
+            quadrature+=l[n]*std::cos(phase);
+        }
+    }
+    const double leakage=std::sqrt(in_phase*in_phase+quadrature*quadrature)/(4000*200000000.0);
+    if(!check(leakage<0.15,"alias layer must suppress the bass fundamental")) return 1;
+
+    // An interior clock drifts slightly without moving the Rate phase.
+    initialize(s); p[1]=0x40000000;
+    const unsigned center=8000u*65536u/44100u;
+    bool drifted=false;
+    for(unsigned b=0;b<1024;++b) {
+        const unsigned before=s.phase_alias;
+        for(unsigned n=0;n<64;++n) l[n]=r[n]=0;
+        block();
+        int shift=static_cast<int>((s.phase_alias-before-64u*center+32768u)&65535u)-32768;
+        drifted |= shift!=0;
+        if(!check(std::abs(shift)<=64*static_cast<int>(center/400) && !s.phase_rate,"clock drift exceeds bounds or affects Rate")) return 1;
+    }
+    if(!check(drifted,"interior alias clock must drift")) return 1;
     return 0;
 }

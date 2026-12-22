@@ -44,6 +44,8 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 - [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; Tone blends in a lower-octave alias texture at low settings and brightens it at high settings
 - [ ] Noise zero adds no texture; increase it while playing to hear its level and character change, checking that settings below 50 remain dark, and confirm the added noise stops with silent input
 - [ ] Rate reduces the sample rate and returns to clean at its maximum setting
+- [ ] With Rate at maximum and other layers off, isolate Alias at browser Mix 200 (device 100). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
+- [ ] Play a bass note and a high chord together. Raise Spread and Reverb. Listen for a steady bass center, clear early reflections and a darker tail.
 - [ ] Spread gives a moving stereo texture and remains usable in mono
 - [ ] Reverb produces a smooth tail, which decays after playback stops
 - [ ] Reset and switch effects with nonzero reverb, checking for stale sound
