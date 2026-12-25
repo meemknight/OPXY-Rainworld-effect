@@ -2,7 +2,7 @@
 
 Checks to run on a device with a firmware that includes Silt, from top to bottom, in one project:
 each section leaves the project ready for the next. To run only some sections, set up what their first
-line says. Host tests (`python ../open-xy/sdk.py test --machine .`) don't replace these: they can't hear
+line says. Host tests (`python ../open-xy-silt-sdk2/sdk.py test --machine .`) don't replace these: they can't hear
 the sound or see the screen.
 
 Report a failure with the section, the line and what you saw. A photo of the screen helps.
@@ -35,7 +35,7 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 - [ ] The page while playing and while stopped, and after leaving it and coming back: nothing stale,
       missing or drawn twice
 - [ ] With track 1's send at 0 the effect is silent; raising it brings the effect in smoothly
-- [ ] With full send, Mix zero is clean, device value 50 contains the complete effect, and 100 removes the original while preserving effect tails; at partial send check the blend
+- [ ] With full send, Mix zero is clean, the midpoint contains the complete effect, and maximum removes the original while preserving effect tails; at partial send check the blend
 - [ ] Stop the sequencer while a note rings: the effect's tail ends naturally, with no click
 - [ ] The same effect on track 16, at the same time as on track 15: each keeps its own values
 
@@ -44,9 +44,14 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 - [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; Tone blends in a lower-octave alias texture at low settings and brightens it at high settings
 - [ ] Noise zero adds no texture; increase it while playing to hear its level and character change, checking that settings below 50 remain dark, and confirm the added noise stops with silent input
 - [ ] Rate reduces the sample rate and returns to clean at its maximum setting
-- [ ] With Rate at maximum and other layers off, isolate Alias at browser Mix 200 (device 100). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
+- [ ] With Rate at maximum and other layers off, isolate Alias at browser Mix 200 (device maximum). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
 - [ ] Play a bass note and a high chord together. Raise Spread and Reverb. Listen for a steady bass center, clear early reflections and a darker tail.
+- [ ] With Spread and Reverb off, pan a source hard left, then hard right. Check that Mix 0 preserves the pan and the midpoint centers either source. Turn up Alias and Noise and check that the texture stays centered.
+- [ ] Start with a wide stereo source. Set Rate to full, turn off the other layers and raise Mix to maximum. Listen for near silence on both channels. Raise Spread and Reverb separately and confirm each creates stereo from the centered return.
+- [ ] Hold a high note with Reverb at maximum and Spread off. Listen for stepping as the pitch moves, then release the note and check that the tail fades smoothly.
 - [ ] Spread gives a moving stereo texture and remains usable in mono
+- [ ] At full Rate, switch Alias and Noise off, then back on. Check for continuous stereo movement and clean filter decay while switching.
+- [ ] While playing, sweep Mix from zero through the midpoint to maximum with all layers active and Tone below maximum. Listen for interruptions, especially with both sends loaded.
 - [ ] Reverb produces a smooth tail, which decays after playback stops
 - [ ] Reset and switch effects with nonzero reverb, checking for stale sound
 - [ ] Check quiet and loud input at control extremes for unexpected distortion or jumps
@@ -85,7 +90,8 @@ Unmute it everywhere.
       **qa** loads as last saved
 - [ ] Load **plain**: track 1 has its own sound, nothing of **qa** shows. Load **qa** again: all back
 - [ ] While playing, load **plain** and then **qa** again: nothing freezes, no stray values
-- [ ] Create a new project: put Silt on a track; it starts at its defaults
+- [ ] If an SDK 1 Silt project is available, open a copy on the SDK 2 build. Check the original two page assignments, saved control positions, Mix response and tail before saving a new copy.
+- [ ] Add Silt to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise at zero and Rate at maximum. Reload a saved project and check that its own settings remain in place.
 - [ ] On a firmware without Silt, open **qa**: it loads, and the rest of the project plays
 
 ## CPU
@@ -95,6 +101,7 @@ Unmute it everywhere.
       kept with the commit it measured
 - [ ] Run `sdk.py profile report`: inspect both average CPU (`block_percent`) and worst observed block
       CPU (`peak_percent`), and the workload that produced the spike; a heaviest-setting average is not a peak
+- [ ] Also try loud stereo with Mix 200, Clock 47, Tone 0, Rate 49 and the other controls at maximum. Repeat at Clock 100, Tone 99 and Rate 0. Check for dropouts and compare against a centered mono send on a fresh instance.
 - [ ] Before submitting, copy the complete generated `cpu` member into the catalog entry; resolve clipped
       or invalid peaks rather than omitting them. Hardware evidence still pending means submission is not ready
 

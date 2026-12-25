@@ -1,4 +1,5 @@
-# Generated outputs belong outside the machine repository.
+# SDK-generated editor headers and local output
+.opxy/
 __pycache__/
 .venv/
 node_modules/

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sdk": "1.25",
+  "sdk": "^2.0",
   "kind": "effect",
   "dryLevel": 0,
   "description": "Digital degradation, adjustable aliasing and a compact stereo reverb."

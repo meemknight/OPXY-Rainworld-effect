@@ -6,7 +6,150 @@ static opxy::i32 scratch[buffer_words], l[64],r[64], p[8];
 static State s;
 static void block() { process(s,{scratch,buffer_words},l,r,p); }
 static bool check(bool ok, const char* message) { if(!ok) std::printf("FAIL %s\n",message); return ok; }
+/// A stereo source and its precomputed center must generate identical
+/// wet textures, including after both the alias and reverb rings wrap.
+static bool monoReturn() {
+    static opxy::i32 history[buffer_words];
+    opxy::i32 a[64], b[64];
+    State reference{};
+    initialize(s);
+    opxy::u32 seed=19;
+    for (auto& value : p) value=0x50000000;
+    p[2]=0x10000000;
+    p[3]=0x40000000;
+    p[7]=0x7fffffff;
+    bool wide=false;
+    for (unsigned k=0;k<160;++k) {
+        if (k==60) p[3]=0x7fffffff;
+        for (unsigned n=0;n<64;++n) {
+            seed=1664525u*seed+1013904223u;
+            const auto v=(static_cast<opxy::i32>(seed>>4)-134217728)*2;
+            const auto side=k<96 ? 175000000 : 0;
+            l[n]=v+side;
+            r[n]=v-side;
+            a[n]=b[n]=v;
+        }
+        process(reference,{history,buffer_words},a,b,p);
+        block();
+        for (unsigned n=0;n<64;++n) {
+            if (l[n]!=a[n] || r[n]!=b[n]) return false;
+            wide |= l[n]!=r[n];
+        }
+    }
+    return wide;
+}
+
+/// Check the dry stereo blend, exact cancellation of opposite polarities,
+/// and effect isolation with a hard-panned signal and all layers bypassed.
+static bool routing() {
+    for (auto& value : p) value=0;
+    p[5]=0x7fffffff;
+    const opxy::i32 input=0x30000000;
+    const opxy::i32 levels[]={0x20000000,0x40000000,0x7fffffff};
+    for (auto mix : levels) {
+        p[3]=mix;
+        initialize(s);
+        for (unsigned n=0;n<64;++n) { l[n]=input; r[n]=-input; }
+        block();
+        for (unsigned n=0;n<64;++n) {
+            if (mix==0x20000000) {
+                if (std::abs(l[n]-input/2)>65536 || std::abs(r[n]+input/2)>65536) return false;
+            } else if (l[n] || r[n]) return false;
+        }
+        initialize(s);
+        for (unsigned n=0;n<64;++n) { l[n]=(n&1) ? input : 0; r[n]=input-l[n]; }
+        block();
+        for (unsigned n=0;n<64;++n) {
+            if (mix==0x40000000 && (l[n]!=r[n] || std::abs(l[n]-input/2)>65536)) return false;
+            if (mix==0x7fffffff && (std::abs(l[n])>65536 || std::abs(r[n])>65536)) return false;
+        }
+    }
+    return true;
+}
+
+/// Compare both ends of the Q31 range and the negative rounding boundary.
+static bool mixPrecision() {
+    const opxy::i32 values[]={-2147483647-1,-123456789,-1,0,1,123456789,2147483647};
+    for (auto x : values) {
+        for (auto g : values) {
+            if (g<0) continue;
+            const auto delta=opxy::q31::multiply(x,g)-scaleQ31(x,g);
+            if (delta<0 || delta>1) return false;
+        }
+    }
+    return true;
+}
+
+// Exercise dry history, a full Rate bypass, both Mix ranges, ramps, ring
+// wraparound, resets with dirty memory and a long silent tail.
+static bool transitions() {
+    // Q15 samples from the previous stereo build with the same centered
+    // input. Allow eight counts for the lower modulation update rate.
+    const opxy::i32 baseline[16][2]={
+        {6465, -4373}, {6994, 10546}, {-3805, 14564}, {-387, 5724},
+        {-2206, -1038}, {-2494, 100}, {2679, 9030}, {6363, 1046},
+        {13975, -997}, {3829, 3395}, {-1078, -344}, {214, -376},
+        {232, -109}, {0, -114}, {-111, 55}, {13, 65},
+    };
+    opxy::u32 seed=17, sum=2166136261u;
+    for (unsigned b=0;b<1024;++b) {
+        if (b==0 || b==407) initialize(s);
+        if (b%128==0) {
+            for (unsigned i=0;i<8;++i) {
+                seed=1664525u*seed+1013904223u;
+                p[i]=static_cast<opxy::i32>(seed>>1);
+            }
+            if (b==0 || b==256) { p[0]=p[4]=0; p[5]=0x7fffffff; }
+            p[3]=b==0 ? 0 : b==128 ? 0x40000000 : b==256 ? 0x7fffffff : p[3];
+        }
+        for (unsigned n=0;n<64;++n) {
+            seed=1664525u*seed+1013904223u;
+            l[n]=b<640 ? static_cast<opxy::i32>(seed>>1)-1073741824 : 0;
+            seed=1664525u*seed+1013904223u;
+            r[n]=b<640 ? static_cast<opxy::i32>(seed>>1)-1073741824 : 0;
+        }
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=l[n]/2+r[n]/2;
+        block();
+        if (b%64==63) {
+            const auto* expected=baseline[b/64];
+            if (std::abs(l[13]/65536-expected[0])>8 ||
+                std::abs(r[39]/65536-expected[1])>8) return false;
+        }
+        for (unsigned n=0;n<64;++n) {
+            sum=(sum^static_cast<opxy::u32>(l[n]))*16777619u;
+            sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
+        }
+    }
+    // Also protect every sample of the optimized signal against drift.
+    return sum==2678221647u;
+}
+
 int main() {
+    for (int env=0;env<=32768;++env)
+        if (!check(noiseLimit(env)==env/5,"noise limiter rounding changed")) return 1;
+    if (!check(mixPrecision(),"Mix rounding exceeds one Q31 count")) return 1;
+    if (!check(monoReturn(),"stereo source must feed the same wet path as its center")) return 1;
+    if (!check(routing(),"mono wet or stereo dry routing changed")) return 1;
+    if (!check(transitions(),"stereo output changed across control transitions")) return 1;
+    // Check factory settings on the preview scales. Mix spans 0 to 200.
+    const int initial[8]={50,40,50,70,0,100,40,40};
+    for (unsigned i=0;i<8;++i) {
+        const double travel=params::kTable[i].defaultWord/2147483647.0;
+        const double displayed=travel*(i==3 ? 200 : 100);
+        if (!check(std::abs(displayed-initial[i])<0.01,"factory settings changed")) return 1;
+    }
+    // Saved words from the SDK 1 layout must still address the same controls.
+    for (unsigned i=0;i<8;++i) p[i]=static_cast<opxy::i32>((i+1)*65536+65535);
+    initialize(s);
+    block();
+    if(!check(s.alias==1 && s.clock==2 && s.tone==3 && s.mix==4 &&
+              s.noise==5 && s.rate==6 && s.spread==7 && s.reverb==8,
+              "saved control order or Q31 truncation changed")) return 1;
+    p[0]=0x7fffffff; p[1]=-1; p[7]=0;
+    block();
+    if(!check(s.alias==4096 && s.clock==1 && s.reverb==7,
+              "control smoothing changed during automation")) return 1;
+    for (unsigned i=0;i<8;++i) p[i]=0;
     for (unsigned i=0;i<buffer_words;++i) scratch[i]=123456;
     p[1]=0x33333333; p[2]=0x40000000; p[4]=0; p[5]=0x7fffffff;
     initialize(s);
