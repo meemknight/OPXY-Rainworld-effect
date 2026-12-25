@@ -53,12 +53,125 @@ inline i32 isolate(i32 input, i32 wet_sample, i32 removed, i32 liftGain) {
     const i32 lift=scaleQ31(difference,liftGain);
     return opxy::q31::add(opxy::q31::subtract(processed,removed),lift);
 }
-/// Read one delayed sample, or silence until the line has filled after a reset.
-/// Line 4 contains Spread. Lines 0 through 3, 5 and 6 belong to Reverb.
-template <u32 Line>
-i32 read(opxy::Buffer b, u32 pos, u32 valid, u32 age) {
-    if (valid<age) return 0;
-    return b.words[Line*2048+((pos-age)&mask)];
+// Eight disjoint delay lines with a short workspace after each line.
+// Every write is block aligned. The 80-word spacing offsets each line
+// from the preceding line and leaves room for a 67-word read window.
+constexpr u32 frames=opxy::block_frames;
+constexpr u32 stride=2048+80;
+constexpr u32 spreadBase=4*stride;
+constexpr u32 firstBase=spreadBase+1024+160;
+constexpr u32 secondBase=firstBase+256+80;
+constexpr u32 aliasBase=secondBase+512+80;
+static_assert(frames==64 && aliasBase+2048+80+frames==buffer_words,"Delay layout");
+
+/// Return a contiguous delay window. Age is at least the window length
+/// and at most size minus that length. Delay reads never overlap writes.
+/// Use a padded window only across wrap or the first audible block.
+template<u32 count=frames+3>
+__attribute__((noinline))
+const i32* window(i32* line,u32 size,u32 write,u32 valid,u32 age,u32 extra=0) {
+    static constexpr i32 silence[count]={};
+    const u32 at=(write-age)&(size-1);
+    if (valid>=age && at<=size-count) return line+at;
+    if (valid+count<=age) return silence;
+    i32* temp=line+size+extra;
+    for (u32 n=0;n<count;++n)
+        temp[n]=valid+n>=age ? line[(at+n)&(size-1)] : 0;
+    return temp;
+}
+
+/// Fold the Spread phase into a triangle, in 1/128-sample units.
+inline u32 triangle(u32 phase) {
+    const u32 tri=(phase>>12)&65535u;
+    return tri>32767u ? 65535u-tri : tri;
+}
+
+/// Build the mono send, preserving the original 300 Hz low cut.
+__attribute__((noinline))
+void highpass(i32& sum,i32* out,i32* bass,const opxy::i16* mono) {
+    i32 low=sum;
+    for (u32 n=0;n<frames;++n) {
+        low+=11*(mono[n]-low/256);
+        bass[n]=low/256;
+        out[n]=mono[n]-bass[n];
+    }
+    sum=low;
+}
+
+/// Each moving read head crosses at most one sample boundary per block.
+/// Keep two neighbors on either side while preserving per-frame motion.
+__attribute__((noinline))
+void widen(State& s,i32* line,opxy::i16* left,opxy::i16* right,i32 spread) {
+    u32 phase=s.mod_phase;
+    const u32 start=triangle(phase)>>7;
+    const i32* a=window(line,1024,s.write,s.valid,382+start)+2;
+    const i32* b=window(line,1024,s.write,s.valid,947-start,80)+2;
+    for (i32 n=0;n<static_cast<i32>(frames);++n) {
+        const u32 tri=triangle(phase);
+        const i32 step=static_cast<i32>(tri>>7)-static_cast<i32>(start);
+        const i32 frac=static_cast<i32>(tri&127u);
+        const i32 one=a[n-step], two=b[n+step];
+        const i32 l=one+((a[n-step-1]-one)*frac)/128;
+        const i32 r=two+((b[n+step-1]-two)*(127-frac))/128;
+        const i32 mono=left[n];
+        left[n]=saturate(mono+gain(l,spread));
+        right[n]=saturate(mono+gain(r,spread));
+        phase+=1300;
+    }
+}
+
+/// Diffuse the stereo sum through the original 113 and 337 sample taps.
+/// Reuse the bass buffer for the four-line network's mono input.
+__attribute__((noinline))
+void diffuse(State& s,i32* words,const opxy::i16* left,const opxy::i16* right,i32* bass) {
+    i32* a=words+firstBase;
+    i32* b=words+secondBase;
+    const i32* first=window(a,256,s.write,s.reverb_valid,113);
+    const i32* second=window(b,512,s.write,s.reverb_valid,337);
+    a+=s.write&255u;
+    b+=s.write&511u;
+    for (u32 n=0;n<frames;++n) {
+        const i32 x=(left[n]+right[n])/2-bass[n];
+        const i32 y=first[n]-x/2;
+        a[n]=saturate(x+y/2);
+        const i32 z=second[n]-y/2;
+        b[n]=saturate(y+z/2);
+        bass[n]=z/2;
+    }
+}
+
+/// Read the four delay lines at full rate. Interpolate only the moving tap.
+/// Each line is read far enough behind the writer for a whole block.
+__attribute__((noinline))
+void tank(State& s,i32* words,opxy::i16* left,opxy::i16* right,const i32* feed,i32 feedback,i32 verb) {
+    const u32 age=lengths[0]+(s.verb_motion>>12);
+    const i32 frac=static_cast<i32>(s.verb_motion&4095u);
+    const i32* a=window(words,2048,s.write,s.reverb_valid,age+1);
+    const i32* b=window(words+stride,2048,s.write,s.reverb_valid,lengths[1]);
+    const i32* c=window(words+2*stride,2048,s.write,s.reverb_valid,lengths[2]);
+    const i32* d=window(words+3*stride,2048,s.write,s.reverb_valid,lengths[3]);
+    i32 y0=s.damp[0],y1=s.damp[1],y2=s.damp[2],y3=s.damp[3];
+    i32* dst=words+s.write;
+    for (u32 n=0;n<frames;++n) {
+        const i32 tap0=a[n+1]+(a[n]-a[n+1])*frac/4096;
+        const i32 tap1=b[n],tap2=c[n],tap3=d[n];
+        const i32 diff03=tap0-tap3,diff12=tap1-tap2;
+        const i32 r0=(diff03+diff12)/2, r1=(diff03-diff12)/2;
+        y0+=(tap0-y0)/4;
+        y1+=(tap1-y1)/4;
+        y2+=(tap2-y2)/4;
+        y3+=(tap3-y3)/4;
+        const i32 sum01=y0+y1, sum23=y2+y3;
+        const i32 diff01=y0-y1, diff23=y2-y3;
+        const i32 f=feed[n];
+        dst[n]=saturate(f+scale15((sum01+sum23)/2,feedback));
+        dst[n+stride]=saturate(f+scale15((diff01+diff23)/2,feedback));
+        dst[n+2*stride]=saturate(f+scale15((sum01-sum23)/2,feedback));
+        dst[n+3*stride]=saturate(f+scale15((diff01-diff23)/2,feedback));
+        left[n]=saturate(left[n]+scale15(r0,verb));
+        right[n]=saturate(right[n]+scale15(r1,verb));
+    }
+    s.damp[0]=y0; s.damp[1]=y1; s.damp[2]=y2; s.damp[3]=y3;
 }
 }
 void initialize(State& s) { s = State(); }
@@ -133,6 +246,15 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
             wet_l[n]=static_cast<opxy::i16>(centerSample(left[n],right[n])/65536);
         s.held=wet_l[opxy::block_frames-1];
     } else {
+        // The aligned write cursor stays within one half of the ring.
+        // Each octave head advances by 32 samples over 64 output frames.
+        constexpr u32 headSize=frames/2+1;
+        const bool octaveOn=alias && tone<32767;
+        i32* line=b.words+aliasBase;
+        const i32* a=octaveOn ? window<headSize>(line,2048,s.write,s.alias_valid,64+(s.write>>1)) : nullptr;
+        const i32* bHead=octaveOn ? window<headSize>(line,2048,s.write,s.alias_valid,64+((s.write^1024u)>>1),40) : nullptr;
+        const i32 direction=s.write<1024u ? 1 : -1;
+        i32 weight=static_cast<i32>(s.write<1024u ? s.write : 2047u-s.write);
         for (u32 n=0;n<opxy::block_frames;++n) {
             const i32 input=centerSample(left[n],right[n])/65536;
             s.phase_rate+=rate_inc; bool rate_tick=s.phase_rate>=65536;
@@ -141,11 +263,6 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
             s.phase_alias&=65535u;
             if (rate_tick) s.held=input;
             if (alias && alias_tick) s.alias_hold=input;
-            // The two heads share a phase with the write cursor, even when
-            // Alias is off. Their offsets differ by half of the 1024-frame span.
-            const u32 pos=s.write+n;
-            const u32 age1=64u+(pos>>1), age2=64u+((pos^1024u)>>1);
-            const i32 weight=static_cast<i32>(pos<1024u?pos:2047u-pos);
             // Dither only the texture, using a separate random stream.
             const i32 jitter=noise_level ? static_cast<i32>(random_word(s.noise_rng)>>(32u-noise_shift))
                                             -half_step : 0;
@@ -162,13 +279,13 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
                 // Two overlapping delay heads traverse the alias residue at half
                 // speed. Crossfading the heads hides their resets. This shifts the
                 // alias layer down an octave without changing the dry source.
-                b.words[7*2048+pos]=residue;
+                line[s.write+n]=residue;
                 i32 octave=0;
-                if (tone<32767) {
-                    const i32* line=b.words+7*2048;
-                    const i32 first=s.alias_valid+n>=age1 ? line[(pos-age1)&mask] : 0;
-                    const i32 second=s.alias_valid+n>=age2 ? line[(pos-age2)&mask] : 0;
+                if (octaveOn) {
+                    const u32 index=(n+1)>>1;
+                    const i32 first=a[index],second=bHead[index];
                     octave=second+(first-second)*weight/1024;
+                    weight+=direction;
                 }
                 layer=octave+scale15(residue-octave,tone);
             }
@@ -219,62 +336,15 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
         const u32 motion=((s.mod_phase+1300u*256u)>>15)&65535u;
         s.verb_motion=motion>32767u ? 65535u-motion : motion;
     }
-    const u32 age=lengths[0]+(s.verb_motion >> 12);
-    const i32 part=static_cast<i32>(s.verb_motion & 4095u);
-    for (u32 n=0;n<opxy::block_frames;++n) {
-        const u32 pos=s.write+n;
-        const i32 mono=wet_l[n];
-        i32 x[2]={mono,mono};
-        // Both spatial sends share one 300 Hz low cut. The moving taps
-        // are already filtered when they enter the reverb.
-        s.space_sum+=11*(mono-s.space_sum/256);
-        const i32 bass=s.space_sum/256;
-        b.words[8192+pos]=mono-bass;
-        if (spread) {
-            u32 tri=(s.mod_phase >> 12)&65535u; if (tri>32767) tri=65535-tri;
-            const u32 age1=380+(tri>>7), age2=690+((32767-tri)>>7);
-            const i32 frac1=static_cast<i32>(tri & 127u);
-            const i32 frac2=static_cast<i32>((32767-tri)&127u);
-            const i32 a1=read<4>(b,pos,s.valid+n,age1), a2=read<4>(b,pos,s.valid+n,age2);
-            const i32 tap1=a1+((read<4>(b,pos,s.valid+n,age1+1)-a1)*frac1)/128;
-            const i32 tap2=a2+((read<4>(b,pos,s.valid+n,age2+1)-a2)*frac2)/128;
-            x[0]=saturate(x[0]+gain(tap1,spread));
-            x[1]=saturate(x[1]+gain(tap2,spread));
-        }
-        s.mod_phase+=1300;
-        if (verb) {
-            // Two short allpasses diffuse the input before the four-line network.
-            i32 feed=(x[0]+x[1])/2-bass;
-            const i32 first=read<5>(b,pos,s.reverb_valid+n,113)-feed/2;
-            b.words[5*2048+pos]=saturate(feed+first/2);
-            feed=read<6>(b,pos,s.reverb_valid+n,337)-first/2;
-            b.words[6*2048+pos]=saturate(first+feed/2);
-            // Only the first tap moves. Read the other three just once.
-            const i32 near=read<0>(b,pos,s.reverb_valid+n,age);
-            const i32 tap0=near+(read<0>(b,pos,s.reverb_valid+n,age+1)-near)*part/4096;
-            const i32 tap1=read<1>(b,pos,s.reverb_valid+n,lengths[1]);
-            const i32 tap2=read<2>(b,pos,s.reverb_valid+n,lengths[2]);
-            const i32 tap3=read<3>(b,pos,s.reverb_valid+n,lengths[3]);
-            // Listen before damping for clear early reflections. Only
-            // the recirculating matrix sees the low-pass filters.
-            const i32 diff03=tap0-tap3, diff12=tap1-tap2;
-            const i32 r0=(diff03+diff12)/2, r1=(diff03-diff12)/2;
-            i32* y=s.damp;
-            y[0]+=(tap0-y[0])/4;
-            y[1]+=(tap1-y[1])/4;
-            y[2]+=(tap2-y[2])/4;
-            y[3]+=(tap3-y[3])/4;
-            const i32 sum01=y[0]+y[1], sum23=y[2]+y[3];
-            const i32 diff01=y[0]-y[1], diff23=y[2]-y[3];
-            feed/=2;
-            b.words[pos]=saturate(feed+scale15((sum01+sum23)/2,feedback));
-            b.words[2048+pos]=saturate(feed+scale15((diff01+diff23)/2,feedback));
-            b.words[4096+pos]=saturate(feed+scale15((sum01-sum23)/2,feedback));
-            b.words[6144+pos]=saturate(feed+scale15((diff01-diff23)/2,feedback));
-            x[0]=saturate(x[0]+scale15(r0,verb)); x[1]=saturate(x[1]+scale15(r1,verb));
-        }
-        wet_l[n]=static_cast<opxy::i16>(x[0]);
-        wet_r[n]=static_cast<opxy::i16>(x[1]);
+    i32* work=b.words+aliasBase+2048+80;
+    i32* send=b.words+spreadBase;
+    highpass(s.space_sum,send+(s.write&1023u),work,wet_l);
+    if (spread) widen(s,send,wet_l,wet_r,spread);
+    else for (u32 n=0;n<frames;++n) wet_r[n]=wet_l[n];
+    s.mod_phase+=1300u*frames;
+    if (verb) {
+        diffuse(s,b.words,wet_l,wet_r,work);
+        tank(s,b.words,wet_l,wet_r,work,feedback,verb);
     }
     // All rings start at zero and the block length divides their size.
     // The per-frame position cannot wrap before the end of this block.

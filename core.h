@@ -1,7 +1,7 @@
 #pragma once
 #include <opxy/effect/Effect.hpp>
 namespace silt {
-const opxy::u32 buffer_words = 16384;
+const opxy::u32 buffer_words = 12816;
 struct State {
     opxy::u32 write, valid, phase_rate, phase_alias, mod_phase, ready, verb_motion, reverb_valid, alias_valid;
     opxy::u32 drift_rng, drift_blocks, noise_rng;
