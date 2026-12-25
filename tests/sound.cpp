@@ -124,7 +124,35 @@ static bool transitions() {
     return sum==2678221647u;
 }
 
+/// Check both channels against d9e29bf through delay wrap, Spread reversals,
+/// and restarting Alias and Reverb at different positions in the audio buffer.
+static bool delayContinuity() {
+    for (auto& sample : scratch) sample=12345;
+    for (unsigned i=0;i<8;++i) p[i]=params::kTable[i].defaultWord;
+    p[2]=0;
+    p[3]=0x40000000;
+    initialize(s);
+    opxy::u32 seed=7, sum=2166136261u;
+    for (unsigned b=0;b<4096;++b) {
+        // 257 blocks moves the restart by one block each time. The off
+        // interval is long enough for both smoothed controls to reach zero.
+        p[0]=p[7]=(b%257<128) ? 0x60000000 : 0;
+        for (unsigned n=0;n<64;++n) {
+            seed=1664525u*seed+1013904223u;
+            l[n]=static_cast<opxy::i32>(seed>>2)-536870912;
+            r[n]=l[n]/2;
+        }
+        block();
+        for (unsigned n=0;n<64;++n) {
+            sum=(sum^static_cast<opxy::u32>(l[n]))*16777619u;
+            sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
+        }
+    }
+    return sum==2661502489u;
+}
+
 int main() {
+    if (!check(delayContinuity(),"delay output changed at wrap or restart")) return 1;
     for (int env=0;env<=32768;++env)
         if (!check(noiseLimit(env)==env/5,"noise limiter rounding changed")) return 1;
     if (!check(mixPrecision(),"Mix rounding exceeds one Q31 count")) return 1;

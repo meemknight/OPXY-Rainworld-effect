@@ -52,6 +52,7 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 - [ ] Spread gives a moving stereo texture and remains usable in mono
 - [ ] At full Rate, switch Alias and Noise off, then back on. Check for continuous stereo movement and clean filter decay while switching.
 - [ ] While playing, sweep Mix from zero through the midpoint to maximum with all layers active and Tone below maximum. Listen for interruptions, especially with both sends loaded.
+- [ ] Hold a note with Tone low and Spread up for at least 10 seconds. Turn Alias and Reverb off for a second, then bring them back several times. Listen for clicks, repeated gaps or a burst of an earlier note.
 - [ ] Reverb produces a smooth tail, which decays after playback stops
 - [ ] Reset and switch effects with nonzero reverb, checking for stale sound
 - [ ] Check quiet and loud input at control extremes for unexpected distortion or jumps
