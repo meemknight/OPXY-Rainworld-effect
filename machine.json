@@ -3,5 +3,5 @@
   "sdk": "^2.0",
   "kind": "effect",
   "dryLevel": 0,
-  "description": "Digital degradation, adjustable aliasing and a compact stereo reverb."
+  "description": "Inspired by the rain world soundtrack, tunable aliasing effect with lush reverb on top"
 }
