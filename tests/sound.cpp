@@ -83,13 +83,13 @@ static bool mixPrecision() {
 // Exercise dry history, a full Rate bypass, both Mix ranges, ramps, ring
 // wraparound, resets with dirty memory and a long silent tail.
 static bool transitions() {
-    // Q15 samples from the previous stereo build with the same centered
-    // input. Allow eight counts for the lower modulation update rate.
+    // Q15 samples from a scalar reference with the same 16-frame
+    // Spread steps and paired Noise and feedback updates.
     const opxy::i32 baseline[16][2]={
-        {6465, -4373}, {6994, 10546}, {-3805, 14564}, {-387, 5724},
-        {-2206, -1038}, {-2494, 100}, {2679, 9030}, {6363, 1046},
-        {13975, -997}, {3829, 3395}, {-1078, -344}, {214, -376},
-        {232, -109}, {0, -114}, {-111, 55}, {13, 65},
+        {6465, -4373}, {6994, 10546}, {-4005, 15085}, {-404, 5846},
+        {-2053, -628}, {-2993, 408}, {2672, 9030}, {6451, 952},
+        {14098, -1299}, {3497, 3300}, {-929, -350}, {137, -112},
+        {183, -104}, {-13, -95}, {-108, 23}, {33, -9},
     };
     opxy::u32 seed=17, sum=2166136261u;
     for (unsigned b=0;b<1024;++b) {
@@ -112,8 +112,7 @@ static bool transitions() {
         block();
         if (b%64==63) {
             const auto* expected=baseline[b/64];
-            if (std::abs(l[13]/65536-expected[0])>8 ||
-                std::abs(r[39]/65536-expected[1])>8) return false;
+            if (l[13]/65536!=expected[0] || r[39]/65536!=expected[1]) return false;
         }
         for (unsigned n=0;n<64;++n) {
             sum=(sum^static_cast<opxy::u32>(l[n]))*16777619u;
@@ -121,10 +120,10 @@ static bool transitions() {
         }
     }
     // Also protect every sample of the optimized signal against drift.
-    return sum==2678221647u;
+    return sum==1302143167u;
 }
 
-/// Check both channels against d9e29bf through delay wrap, Spread reversals,
+/// Check both channels against the scalar reference through delay wrap, Spread reversals,
 /// and restarting Alias and Reverb at different positions in the audio buffer.
 static bool delayContinuity() {
     for (auto& sample : scratch) sample=12345;
@@ -148,10 +147,57 @@ static bool delayContinuity() {
             sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
         }
     }
-    return sum==2661502489u;
+    return sum==2824102803u;
+}
+
+/// Protect the first stereo reflections of 7373744 before recirculation.
+/// Reverb is at 80 and Mix is at its midpoint. Check the first 44 blocks
+/// (2816 frames) of the impulse response, including all four delay taps.
+static bool firstReflections() {
+    initialize(s);
+    for (auto& value : p) value=0;
+    p[3]=0x40000000;
+    p[5]=0x7fffffff;
+    p[7]=1717986918;
+    opxy::u32 sum=2166136261u;
+    for (unsigned b=0;b<44;++b) {
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=(b==0 && n==0) ? 0x40000000 : 0;
+        block();
+        for (unsigned n=0;n<64;++n) {
+            sum=(sum^static_cast<opxy::u32>(l[n]))*16777619u;
+            sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
+        }
+    }
+    return sum==2040851u;
+}
+
+/// Both halves of a pair must excite the Noise envelope. Input polarity
+/// and frame order must not affect its level or open the gate on silence.
+static bool noisePairs() {
+    for (auto& value : p) value=0;
+    p[3]=0x40000000;
+    p[4]=p[5]=0x7fffffff;
+    for (unsigned active=0;active<2;++active) {
+        initialize(s);
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=0;
+        l[62+active]=r[62+active]=active ? -0x40000000 : 0x40000000;
+        block();
+        // One magnitude of 16384, averaged with zero and attacked by 1/8.
+        if (s.noise_env!=1024) return false;
+        for (unsigned n=0;n<64;++n) {
+            if (n!=62+active && (l[n] || r[n])) return false;
+            l[n]=r[n]=0;
+        }
+        block();
+        if (s.noise_env<=0 || s.noise_env>=1024) return false;
+        for (unsigned n=0;n<64;++n) if (l[n] || r[n]) return false;
+    }
+    return true;
 }
 
 int main() {
+    if (!check(firstReflections(),"first reverb reflections changed")) return 1;
+    if (!check(noisePairs(),"Noise missed a short hit or leaked onto a silent frame")) return 1;
     if (!check(delayContinuity(),"delay output changed at wrap or restart")) return 1;
     for (int env=0;env<=32768;++env)
         if (!check(noiseLimit(env)==env/5,"noise limiter rounding changed")) return 1;

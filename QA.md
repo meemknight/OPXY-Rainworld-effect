@@ -43,17 +43,18 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 - [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; Tone blends in a lower-octave alias texture at low settings and brightens it at high settings
 - [ ] Noise zero adds no texture; increase it while playing to hear its level and character change, checking that settings below 50 remain dark, and confirm the added noise stops with silent input
+- [ ] At full Rate with Alias, Spread and Reverb off, play short, separated hits at low and high Noise. Listen for missing attacks and grain leaking into the gaps.
 - [ ] Rate reduces the sample rate and returns to clean at its maximum setting
 - [ ] With Rate at maximum and other layers off, isolate Alias at browser Mix 200 (device maximum). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
 - [ ] Play a bass note and a high chord together. Raise Spread and Reverb. Listen for a steady bass center, clear early reflections and a darker tail.
 - [ ] With Spread and Reverb off, pan a source hard left, then hard right. Check that Mix 0 preserves the pan and the midpoint centers either source. Turn up Alias and Noise and check that the texture stays centered.
 - [ ] Start with a wide stereo source. Set Rate to full, turn off the other layers and raise Mix to maximum. Listen for near silence on both channels. Raise Spread and Reverb separately and confirm each creates stereo from the centered return.
 - [ ] Hold a high note with Reverb at maximum and Spread off. Listen for stepping as the pitch moves, then release the note and check that the tail fades smoothly.
-- [ ] Spread gives a moving stereo texture and remains usable in mono
+- [ ] With Spread high and Reverb off, hold a bright note through a full modulation cycle. Listen for smooth stereo movement without ticks or buzzing, then check the mono sum.
 - [ ] At full Rate, switch Alias and Noise off, then back on. Check for continuous stereo movement and clean filter decay while switching.
 - [ ] While playing, sweep Mix from zero through the midpoint to maximum with all layers active and Tone below maximum. Listen for interruptions, especially with both sends loaded.
 - [ ] Hold a note with Tone low and Spread up for at least 10 seconds. Turn Alias and Reverb off for a second, then bring them back several times. Listen for clicks, repeated gaps or a burst of an earlier note.
-- [ ] Reverb produces a smooth tail, which decays after playback stops
+- [ ] With Spread off, send isolated hits into Reverb at 40, 80 and maximum. Check for clear first reflections and a smooth tail that fades to silence without a sustained tone.
 - [ ] Reset and switch effects with nonzero reverb, checking for stale sound
 - [ ] Check quiet and loud input at control extremes for unexpected distortion or jumps
 

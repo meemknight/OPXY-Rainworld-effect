@@ -62,7 +62,9 @@ constexpr u32 spreadBase=4*stride;
 constexpr u32 firstBase=spreadBase+1024+160;
 constexpr u32 secondBase=firstBase+256+80;
 constexpr u32 aliasBase=secondBase+512+80;
-static_assert(frames==64 && aliasBase+2048+80+frames==buffer_words,"Delay layout");
+constexpr u32 workBase=aliasBase+2048+80;
+constexpr u32 phaseStep=1300;
+static_assert(frames==64 && workBase+2*frames==buffer_words,"Delay layout");
 
 /// Return a contiguous delay window. Age is at least the window length
 /// and at most size minus that length. Delay reads never overlap writes.
@@ -98,25 +100,33 @@ void highpass(i32& sum,i32* out,i32* bass,const opxy::i16* mono) {
     sum=low;
 }
 
-/// Each moving read head crosses at most one sample boundary per block.
-/// Keep two neighbors on either side while preserving per-frame motion.
+/// Slide both fractional taps together. Sample their position near the
+/// midpoint of each 16-frame span, interpolating the audio on every frame.
 __attribute__((noinline))
 void widen(State& s,i32* line,opxy::i16* left,opxy::i16* right,i32 spread) {
-    u32 phase=s.mod_phase;
-    const u32 start=triangle(phase)>>7;
+    constexpr i32 chunk=16;
+    static_assert(frames%chunk==0,"Spread requires whole groups");
+    const u32 start=triangle(s.mod_phase)>>7;
+    // Each head crosses at most one sample boundary per block. Leave room
+    // for that step in either direction and the preceding interpolation tap.
     const i32* a=window(line,1024,s.write,s.valid,382+start)+2;
     const i32* b=window(line,1024,s.write,s.valid,947-start,80)+2;
-    for (i32 n=0;n<static_cast<i32>(frames);++n) {
+    u32 phase=s.mod_phase+phaseStep*((chunk-1)/2);
+    for (i32 j=0;j<static_cast<i32>(frames);j+=chunk) {
         const u32 tri=triangle(phase);
         const i32 step=static_cast<i32>(tri>>7)-static_cast<i32>(start);
         const i32 frac=static_cast<i32>(tri&127u);
-        const i32 one=a[n-step], two=b[n+step];
-        const i32 l=one+((a[n-step-1]-one)*frac)/128;
-        const i32 r=two+((b[n+step-1]-two)*(127-frac))/128;
-        const i32 mono=left[n];
-        left[n]=saturate(mono+gain(l,spread));
-        right[n]=saturate(mono+gain(r,spread));
-        phase+=1300;
+        const i32* p=a+j-step;
+        const i32* q=b+j+step;
+        for (i32 k=0;k<chunk;++k) {
+            const i32 n=j+k;
+            const i32 l=p[k]+((p[k-1]-p[k])*frac)/128;
+            const i32 r=q[k]+((q[k-1]-q[k])*(127-frac))/128;
+            const i32 mono=left[n];
+            left[n]=saturate(mono+gain(l,spread));
+            right[n]=saturate(mono+gain(r,spread));
+        }
+        phase+=phaseStep*chunk;
     }
 }
 
@@ -140,8 +150,47 @@ void diffuse(State& s,i32* words,const opxy::i16* left,const opxy::i16* right,i3
     }
 }
 
-/// Read the four delay lines at full rate. Interpolate only the moving tap.
-/// Each line is read far enough behind the writer for a whole block.
+/// Damp a pair of Q15 taps at once. The original filter retains 3/4 of
+/// its state per frame, so two frames retain 9/16. Blend the pair's
+/// average with weight 7/16, truncating towards zero for a quiet tail.
+inline i32 dampPair(i32 previous,const i32* taps) {
+    return previous+((taps[0]+taps[1]-2*previous)*7)/32;
+}
+
+/// Feed a pair of frames back into all four delay lines. Only the feedback
+/// is shared. Each frame keeps its own full-rate input from the diffusers.
+__attribute__((noinline))
+void feedbackPairs(State& s,i32* words,const i32* feed,const i32* a,
+                   const i32* b,const i32* c,const i32* d,i32 feedback) {
+    i32 y0=s.damp[0],y1=s.damp[1],y2=s.damp[2],y3=s.damp[3];
+    i32* dst=words+s.write;
+    for (u32 i=0;i<frames/2;++i) {
+        const u32 n=i*2;
+        y0=dampPair(y0,a+n);
+        y1=dampPair(y1,b+n);
+        y2=dampPair(y2,c+n);
+        y3=dampPair(y3,d+n);
+        const i32 sum01=y0+y1, sum23=y2+y3;
+        const i32 diff01=y0-y1, diff23=y2-y3;
+        const i32 f=feed[n],g=feed[n+1];
+        const i32 x0=scale15((sum01+sum23)/2,feedback);
+        dst[n]=saturate(f+x0);
+        dst[n+1]=saturate(g+x0);
+        const i32 x1=scale15((diff01+diff23)/2,feedback);
+        dst[n+stride]=saturate(f+x1);
+        dst[n+1+stride]=saturate(g+x1);
+        const i32 x2=scale15((sum01-sum23)/2,feedback);
+        dst[n+2*stride]=saturate(f+x2);
+        dst[n+1+2*stride]=saturate(g+x2);
+        const i32 x3=scale15((diff01-diff23)/2,feedback);
+        dst[n+3*stride]=saturate(f+x3);
+        dst[n+1+3*stride]=saturate(g+x3);
+    }
+    s.damp[0]=y0; s.damp[1]=y1; s.damp[2]=y2; s.damp[3]=y3;
+}
+
+/// Read all four delay lines before updating the network. The first
+/// line moves, so cache its interpolated samples for the feedback pass.
 __attribute__((noinline))
 void tank(State& s,i32* words,opxy::i16* left,opxy::i16* right,const i32* feed,i32 feedback,i32 verb) {
     const u32 age=lengths[0]+(s.verb_motion>>12);
@@ -150,29 +199,40 @@ void tank(State& s,i32* words,opxy::i16* left,opxy::i16* right,const i32* feed,i
     const i32* b=window(words+stride,2048,s.write,s.reverb_valid,lengths[1]);
     const i32* c=window(words+2*stride,2048,s.write,s.reverb_valid,lengths[2]);
     const i32* d=window(words+3*stride,2048,s.write,s.reverb_valid,lengths[3]);
-    i32 y0=s.damp[0],y1=s.damp[1],y2=s.damp[2],y3=s.damp[3];
-    i32* dst=words+s.write;
+    i32* moving=words+workBase+frames;
     for (u32 n=0;n<frames;++n) {
         const i32 tap0=a[n+1]+(a[n]-a[n+1])*frac/4096;
-        const i32 tap1=b[n],tap2=c[n],tap3=d[n];
-        const i32 diff03=tap0-tap3,diff12=tap1-tap2;
+        moving[n]=tap0;
+        const i32 diff03=tap0-d[n],diff12=b[n]-c[n];
         const i32 r0=(diff03+diff12)/2, r1=(diff03-diff12)/2;
-        y0+=(tap0-y0)/4;
-        y1+=(tap1-y1)/4;
-        y2+=(tap2-y2)/4;
-        y3+=(tap3-y3)/4;
-        const i32 sum01=y0+y1, sum23=y2+y3;
-        const i32 diff01=y0-y1, diff23=y2-y3;
-        const i32 f=feed[n];
-        dst[n]=saturate(f+scale15((sum01+sum23)/2,feedback));
-        dst[n+stride]=saturate(f+scale15((diff01+diff23)/2,feedback));
-        dst[n+2*stride]=saturate(f+scale15((sum01-sum23)/2,feedback));
-        dst[n+3*stride]=saturate(f+scale15((diff01-diff23)/2,feedback));
         left[n]=saturate(left[n]+scale15(r0,verb));
         right[n]=saturate(right[n]+scale15(r1,verb));
     }
-    s.damp[0]=y0; s.damp[1]=y1; s.damp[2]=y2; s.damp[3]=y3;
+    feedbackPairs(s,words,feed,moving,b,c,d,feedback);
 }
+
+/// Prepare the unquantized mono source in Q15 and the Noise level for
+/// each pair. The follower sees both magnitudes, even for one-frame hits.
+/// Store gain and limit in the two halves of the shared 64-word workspace.
+__attribute__((noinline))
+void prepareNoise(i32& envelope,const i32* left,const i32* right,opxy::i16* mono,i32* work) {
+    i32 level=envelope;
+    for (u32 i=0;i<frames/2;++i) {
+        const u32 n=2*i;
+        const i32 a=centerSample(left[n],right[n])/65536;
+        const i32 b=centerSample(left[n+1],right[n+1])/65536;
+        mono[n]=static_cast<opxy::i16>(a);
+        mono[n+1]=static_cast<opxy::i16>(b);
+        const i32 magnitude=((a<0 ? -a : a)+(b<0 ? -b : b)+1)/2;
+        const i32 delta=magnitude-level;
+        // Double the per-update rates to keep the attack and release times.
+        level+=delta>0 ? (delta+7)/8 : (delta-255)/256;
+        work[i]=level>2047 ? 32767 : level*16;
+        work[i+frames/2]=noiseLimit(level);
+    }
+    envelope=level;
+}
+
 }
 void initialize(State& s) { s = State(); }
 void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, opxy::Parameters p) {
@@ -238,6 +298,8 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
     // Fold down the wet input only. Stage the mono texture in wet_l,
     // then create a stereo return with Spread and the reverb matrix.
     opxy::i16 wet_l[opxy::block_frames], wet_r[opxy::block_frames];
+    i32* work=b.words+workBase;
+    if (noise_level) prepareNoise(s.noise_env,left,right,wet_l,work);
     // At full Rate the input is held for exactly one sample. Wait for
     // the high-cut filter to empty before skipping the degradation stage.
     if (!alias && !noise_level && rate_inc==65536u && !s.air) {
@@ -251,97 +313,112 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
         constexpr u32 headSize=frames/2+1;
         const bool octaveOn=alias && tone<32767;
         i32* line=b.words+aliasBase;
-        const i32* a=octaveOn ? window<headSize>(line,2048,s.write,s.alias_valid,64+(s.write>>1)) : nullptr;
-        const i32* bHead=octaveOn ? window<headSize>(line,2048,s.write,s.alias_valid,64+((s.write^1024u)>>1),40) : nullptr;
+        const i32* headA=octaveOn
+            ? window<headSize>(line,2048,s.write,s.alias_valid,64+(s.write>>1)) : nullptr;
+        const i32* headB=octaveOn
+            ? window<headSize>(line,2048,s.write,s.alias_valid,64+((s.write^1024u)>>1),40) : nullptr;
         const i32 direction=s.write<1024u ? 1 : -1;
         i32 weight=static_cast<i32>(s.write<1024u ? s.write : 2047u-s.write);
-        for (u32 n=0;n<opxy::block_frames;++n) {
-            const i32 input=centerSample(left[n],right[n])/65536;
-            s.phase_rate+=rate_inc; bool rate_tick=s.phase_rate>=65536;
-            s.phase_rate&=65535u;
-            s.phase_alias+=tick; bool alias_tick=s.phase_alias>=65536;
-            s.phase_alias&=65535u;
-            if (rate_tick) s.held=input;
-            if (alias && alias_tick) s.alias_hold=input;
-            // Dither only the texture, using a separate random stream.
-            const i32 jitter=noise_level ? static_cast<i32>(random_word(s.noise_rng)>>(32u-noise_shift))
-                                            -half_step : 0;
-            i32 layer=0;
-            if (alias) {
-                // Low pass follows the held signal. Its high-frequency residue is
-                // a colored artifact layer, not a mathematically isolated alias.
-                s.alias_low+=scale15(s.alias_hold-s.alias_low,tracking);
-                // Reject the note before pitching the residue down. A second
-                // pole at 1.46 kHz keeps low keys out of the octave layer.
-                const i32 high=s.alias_hold-s.alias_low;
-                s.body_sum+=3*(high-s.body_sum/16);
-                const i32 residue=saturate(high-s.body_sum/16);
-                // Two overlapping delay heads traverse the alias residue at half
-                // speed. Crossfading the heads hides their resets. This shifts the
-                // alias layer down an octave without changing the dry source.
-                line[s.write+n]=residue;
-                i32 octave=0;
-                if (octaveOn) {
-                    const u32 index=(n+1)>>1;
-                    const i32 first=a[index],second=bHead[index];
-                    octave=second+(first-second)*weight/1024;
-                    weight+=direction;
+        i32* out=line+s.write;
+        i32 held=s.held, aliasHeld=s.alias_hold, lowPass=s.alias_low, body=s.body_sum, air=s.air;
+        u32 ratePhase=s.phase_rate, aliasPhase=s.phase_alias;
+        // Specialize the common paths once per block. Keep one loop body
+        // so the general path has identical filter and clock behavior.
+        auto render=[&](bool changeRate,bool withNoise,bool withAlias,bool useOctave)
+                        __attribute__((always_inline)) {
+            for (u32 n=0;n<opxy::block_frames;++n) {
+                const i32 input=withNoise ? wet_l[n] : centerSample(left[n],right[n])/65536;
+                bool rate_tick=true;
+                if (changeRate) {
+                    ratePhase+=rate_inc; rate_tick=ratePhase>=65536;
+                    ratePhase&=65535u;
                 }
-                layer=octave+scale15(residue-octave,tone);
+                aliasPhase+=tick; bool alias_tick=aliasPhase>=65536;
+                aliasPhase&=65535u;
+                if (rate_tick) held=input;
+                if (withAlias && alias_tick) aliasHeld=input;
+                // Dither only the texture, using a separate random stream.
+                const i32 jitter=withNoise ? static_cast<i32>(random_word(s.noise_rng)>>(32u-noise_shift))
+                                                -half_step : 0;
+                i32 layer=0;
+                if (withAlias) {
+                    // Low pass follows the held signal. Its high-frequency residue is
+                    // a colored artifact layer, not a mathematically isolated alias.
+                    lowPass+=scale15(aliasHeld-lowPass,tracking);
+                    // Reject the note before pitching the residue down. A second
+                    // pole at 1.46 kHz keeps low keys out of the octave layer.
+                    const i32 high=aliasHeld-lowPass;
+                    body+=3*(high-body/16);
+                    const i32 residue=saturate(high-body/16);
+                    // Two overlapping delay heads traverse the alias residue at half
+                    // speed. Crossfading the heads hides their resets. This shifts the
+                    // alias layer down an octave without changing the dry source.
+                    out[n]=residue;
+                    i32 octave=0;
+                    if (useOctave) {
+                        const u32 index=(n+1)>>1;
+                        const i32 first=headA[index],second=headB[index];
+                        octave=second+(first-second)*weight/1024;
+                        weight+=direction;
+                    }
+                    layer=octave+scale15(residue-octave,tone);
+                }
+                i32 noise=0;
+                if (withNoise) {
+                    // Grain, filtering and the silence gate still run every frame.
+                    const u32 sample=static_cast<u32>(held+jitter);
+                    const i32 fine=static_cast<i32>(sample & (step-1u))-half_step;
+                    const i32 texture=fine+((sample & step) ? offset : -offset);
+                    // Remove the slow component so added residue reads as grit
+                    // and does not add a large bass or DC offset.
+                    s.noise_low+=(texture-s.noise_low)/8;
+                    const i32 env=work[n/2];
+                    const i32 grit=texture-s.noise_low;
+                    // Darker, rounded grit at low settings, gradually restoring
+                    // its bright edge as the noise control rises.
+                    s.noise_warm+=(grit-s.noise_warm)/8;
+                    s.noise_dark+=(s.noise_warm-s.noise_dark)/8;
+                    const i32 dark=s.noise_dark*4;
+                    const i32 colored=dark+gain(grit-dark,brightness);
+                    noise=gain(gain(colored,env),noise_gain)*3;
+                    // Limit the added layer relative to the input envelope, so high
+                    // settings change its character without overwhelming the sound.
+                    const i32 noise_limit=work[frames/2+n/2];
+                    if (noise>noise_limit) noise=noise_limit;
+                    if (noise< -noise_limit) noise= -noise_limit;
+                    if (!input) noise=0;
+                }
+                // Recover some image level after cutting the body. Roll off
+                // the top octave of the added signal only (~9.3 kHz at -3 dB).
+                const i32 image=scale15(layer,alias_gain);
+                const i32 added=held-input+3*image;
+                air=added+((air-added)*5)/16;
+                wet_l[n]=static_cast<opxy::i16>(saturate(input+air+noise));
             }
-            i32 noise=0;
-            if (noise_level) {
-                // The input remains unquantized. Follow its envelope so the
-                // added texture responds to the level of the sound.
-                const i32 magnitude=input<0 ? -input : input;
-                const i32 delta=magnitude-s.noise_env;
-                const i32 rise=delta>0 ? delta : 0;
-                const i32 fall=delta<0 ? -delta : 0;
-                s.noise_env+=(rise+15)/16-(fall+511)/512;
-                const u32 sample=static_cast<u32>(s.held+jitter);
-                const i32 fine=static_cast<i32>(sample & (step-1u))-half_step;
-                const i32 texture=fine+((sample & step) ? offset : -offset);
-                // Remove the slow component so added residue reads as grit
-                // and does not add a large bass or DC offset.
-                s.noise_low+=(texture-s.noise_low)/8;
-                const i32 env=s.noise_env>2047 ? 32767 : s.noise_env*16;
-                const i32 grit=texture-s.noise_low;
-                // Darker, rounded grit at low settings, gradually restoring
-                // its bright edge as the noise control rises.
-                s.noise_warm+=(grit-s.noise_warm)/8;
-                s.noise_dark+=(s.noise_warm-s.noise_dark)/8;
-                const i32 dark=s.noise_dark*4;
-                const i32 colored=dark+gain(grit-dark,brightness);
-                noise=gain(gain(colored,env),noise_gain)*3;
-                // Limit the added layer relative to the input envelope, so high
-                // settings change its character without overwhelming the sound.
-                const i32 noise_limit=noiseLimit(s.noise_env);
-                if (noise>noise_limit) noise=noise_limit;
-                if (noise< -noise_limit) noise= -noise_limit;
-                if (!input) noise=0;
-            }
-            // Recover some image level after cutting the body. Roll off
-            // the top octave of the added signal only (~9.3 kHz at -3 dB).
-            const i32 image=scale15(layer,alias_gain);
-            const i32 added=s.held-input+3*image;
-            s.air=added+((s.air-added)*5)/16;
-            wet_l[n]=static_cast<opxy::i16>(saturate(input+s.air+noise));
+        };
+        if (octaveOn && !noise_level && rate_inc==65536u) {
+            render(false,false,true,true);
+        } else if (octaveOn && noise_level) {
+            render(true,true,true,true);
+        } else {
+            render(true,noise_level!=0,alias!=0,octaveOn);
         }
+        s.held=held; s.alias_hold=aliasHeld; s.alias_low=lowPass; s.body_sum=body; s.air=air;
+        s.phase_rate=ratePhase; s.phase_alias=aliasPhase;
     }
     // Update the slow delay at the midpoint of each 512-frame interval.
     // Motion is below 0.005 samples per interval. Interpolate the audio
-    // every frame and keep the faster Spread motion at full rate.
+    // every frame, independently of the Spread timing.
     static_assert(512%opxy::block_frames==0,"Motion update must align to a block");
     if (!(s.write & 511u)) {
-        const u32 motion=((s.mod_phase+1300u*256u)>>15)&65535u;
+        const u32 motion=((s.mod_phase+phaseStep*256u)>>15)&65535u;
         s.verb_motion=motion>32767u ? 65535u-motion : motion;
     }
-    i32* work=b.words+aliasBase+2048+80;
     i32* send=b.words+spreadBase;
     highpass(s.space_sum,send+(s.write&1023u),work,wet_l);
     if (spread) widen(s,send,wet_l,wet_r,spread);
     else for (u32 n=0;n<frames;++n) wet_r[n]=wet_l[n];
-    s.mod_phase+=1300u*frames;
+    s.mod_phase+=phaseStep*frames;
     if (verb) {
         diffuse(s,b.words,wet_l,wet_r,work);
         tank(s,b.words,wet_l,wet_r,work,feedback,verb);
