@@ -57,7 +57,7 @@ static bool activity()
 static bool ventPause(DisplayState state, Frame& frame, draw::AudioInput input, bool fast)
 {
     input.elapsed = fast ? 31 : 32;
-    input.slots[1] = input.slots[5] = fast ? 0x7fffffff : 0;
+    input.slots[1] = fast ? 0x7fffffff : 0;
     input.slots[6] = state.delay == scene::gap ? 0 : 0x7fffffff;
     state.time = scene::crossing(layout::routes[state.route]) + 2 * scene::tunnel + state.delay - 1;
     const EffectScreenInput page{input, false, ScreenAudio::read<1>(input), {}, {}};

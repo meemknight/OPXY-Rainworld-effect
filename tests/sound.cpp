@@ -80,16 +80,16 @@ static bool mixPrecision() {
     return true;
 }
 
-// Exercise dry history, a full Rate bypass, both Mix ranges, ramps, ring
+// Exercise dry history, both Mix ranges, ramps, ring
 // wraparound, resets with dirty memory and a long silent tail.
 static bool transitions() {
-    // Q15 checkpoints from the auditioned quarter-rate stereo return
-    // and half-rate grain, with control changes every 128 blocks.
+    // Q15 checkpoints captured from 409ba52 at Rate 100. Preserve the same
+    // texture settings, original alias motion and 128-block control changes.
     const opxy::i32 baseline[16][2]={
-        {6465, -4373}, {6994, 10546}, {-926, 13823}, {-2559, 3832},
-        {2023, -292}, {-2195, 4125}, {3091, 9409}, {6318, -123},
-        {12012, -2946}, {1720, 2622}, {-498, -746}, {-452, 489},
-        {-63, -164}, {-22, 65}, {31, -116}, {-14, -26},
+        {6465, -4373}, {6994, 10546}, {2869, 12858}, {-3086, 2549},
+        {2206, -951}, {-2003, 3834}, {2273, 9469}, {6289, -210},
+        {15532, -5080}, {-3735, -5502}, {-187, -912}, {96, 514},
+        {-47, -37}, {17, 39}, {67, -43}, {-12, 39},
     };
     opxy::u32 seed=17, sum=2166136261u;
     for (unsigned b=0;b<1024;++b) {
@@ -99,7 +99,9 @@ static bool transitions() {
                 seed=1664525u*seed+1013904223u;
                 p[i]=static_cast<opxy::i32>(seed>>1);
             }
-            if (b==0 || b==256) { p[0]=p[4]=0; p[5]=0x7fffffff; }
+            if (b==0 || b==256) p[0]=p[4]=0;
+            p[4]>>=1;
+            p[5]=0x7fffffff;
             p[3]=b==0 ? 0 : b==128 ? 0x40000000 : b==256 ? 0x7fffffff : p[3];
         }
         for (unsigned n=0;n<64;++n) {
@@ -120,7 +122,7 @@ static bool transitions() {
         }
     }
     // Also protect every sample of the optimized signal against drift.
-    return sum==1527468533u;
+    return sum==2270664083u;
 }
 
 /// Check both channels against the auditioned output through delay wrap, Spread reversals,
@@ -205,7 +207,7 @@ static bool brightReflections() {
 static bool noisePairs() {
     for (auto& value : p) value=0;
     p[3]=0x40000000;
-    p[4]=p[5]=0x7fffffff;
+    p[4]=0x40000000;
     for (unsigned active=0;active<2;++active) {
         initialize(s);
         for (unsigned n=0;n<64;++n) l[n]=r[n]=0;
@@ -224,7 +226,87 @@ static bool noisePairs() {
     return true;
 }
 
+/// At Noise 100..200 the grain waveform should only change gain. Subtract
+/// the same centered source at Mix 100, allowing one Q15 count of rounding.
+static bool noiseTrim() {
+    for (auto& value : p) value=0;
+    p[3]=0x40000000;
+    static int full[48][64];
+    for (unsigned step=0;step<=4;++step) {
+        p[4]=step==4 ? 0x7fffffff : 0x40000000+step*0x10000000;
+        initialize(s);
+        for (unsigned b=0;b<48;++b) {
+            for (unsigned n=0;n<64;++n) l[n]=r[n]=((n&2) ? 1 : -1)*static_cast<int>(b+1)*8388608;
+            block();
+            for (unsigned n=0;n<64;++n) {
+                const int source=((n&2) ? 1 : -1)*static_cast<int>(b+1)*128;
+                const int residue=l[n]/65534-source;
+                if (!step) full[b][n]=residue;
+                if (l[n]!=r[n] || std::abs(4*residue-full[b][n]*(4-static_cast<int>(step)))>4)
+                    return false;
+                if (step==4 && residue) return false;
+            }
+        }
+    }
+    // Both endpoints are silent, even on a direct jump between them.
+    for (int pass=0;pass<2;++pass) {
+        p[4]=pass ? 0x7fffffff : 0;
+        for (int b=0;b<120;++b) {
+            for (unsigned n=0;n<64;++n) l[n]=r[n]=0x10000000;
+            block();
+            for (auto v:l) if (v!=4096*65534) return false;
+        }
+    }
+    return true;
+}
+
+/// Exercise both heads through repeated wraps with a nonzero scratch buffer.
+static opxy::u32 playbackHash(opxy::i32 mode) {
+    for (auto& sample : scratch) sample=12345;
+    for (auto& value : p) value=0;
+    p[0]=0x7fffffff; p[1]=0x50000000; p[3]=0x40000000;
+    p[5]=mode;
+    initialize(s);
+    opxy::u32 seed=733, sum=2166136261u;
+    for (unsigned b=0;b<256;++b) {
+        for (unsigned n=0;n<64;++n) {
+            seed=1664525u*seed+1013904223u;
+            l[n]=r[n]=static_cast<opxy::i32>(seed>>3)-268435456;
+        }
+        block();
+        for (auto value : l) sum=(sum^static_cast<opxy::u32>(value))*16777619u;
+    }
+    return sum;
+}
+
+/// Compare each position to its independent audition build. Switch speeds
+/// mid-note and check that incompatible history is discarded before reading.
+static bool playbackModes() {
+    const opxy::i32 positions[]={0,0x20000000,0x40000000,0x60000000,0x7fffffff};
+    const opxy::u32 expected[]={395222975u,3662638153u,1579350361u,121209577u,2043863447u};
+    for (unsigned i=0;i<5;++i)
+        if (playbackHash(positions[i])!=expected[i]) return false;
+    const unsigned order[]={0,1,2,3,1,4,0,2};
+    for (auto index : order) {
+        p[5]=positions[index];
+        const bool slow=index==1 || index==2;
+        const unsigned chunk=slow ? 16 : 64;
+        for (unsigned b=0;b<192;++b) {
+            const bool wasSlow=longSlices(s.speed);
+            for (unsigned n=0;n<64;++n) l[n]=r[n]=(n&4) ? -70000000 : 70000000;
+            block();
+            if (s.alias_valid>2048 || s.alias_valid%16) return false;
+            if (longSlices(s.speed)!=wasSlow && (s.alias_valid!=chunk || !s.speed_fade)) return false;
+        }
+        if (s.speed!=static_cast<params::Speed>(index) || s.alias_valid!=2048 || s.speed_fade)
+            return false;
+    }
+    return true;
+}
+
 int main() {
+    if (!check(noiseTrim(),"Noise trim changed the grain or the original level")) return 1;
+    if (!check(playbackModes(),"Speed playback or history reset changed")) return 1;
     if (!check(brightReflections(),"full-rate reflections lost timing, polarity or isolation")) return 1;
     if (!check(firstReflections(),"first reverb reflections changed")) return 1;
     if (!check(noisePairs(),"Noise missed a short hit or leaked onto a silent frame")) return 1;
@@ -235,19 +317,19 @@ int main() {
     if (!check(monoReturn(),"stereo source must feed the same wet path as its center")) return 1;
     if (!check(routing(),"mono wet or stereo dry routing changed")) return 1;
     if (!check(transitions(),"stereo output changed across control transitions")) return 1;
-    // Check factory settings on the preview scales. Mix spans 0 to 200.
+    // Mix and Noise span 0 to 200 on the preview scales.
     const int initial[8]={50,40,50,70,0,100,40,40};
     for (unsigned i=0;i<8;++i) {
         const double travel=params::kTable[i].defaultWord/2147483647.0;
-        const double displayed=travel*(i==3 ? 200 : 100);
+        const double displayed=travel*(i==3 || i==4 ? 200 : 100);
         if (!check(std::abs(displayed-initial[i])<0.01,"factory settings changed")) return 1;
     }
-    // Saved words from the SDK 1 layout must still address the same controls.
+    // Check the eight saved slots, including the double-range Noise word.
     for (unsigned i=0;i<8;++i) p[i]=static_cast<opxy::i32>((i+1)*65536+65535);
     initialize(s);
     block();
     if(!check(s.alias==1 && s.clock==2 && s.tone==3 && s.mix==4 &&
-              s.noise==5 && s.rate==6 && s.spread==7 && s.reverb==8,
+              s.noise==11 && s.speed==params::Speed::ShortReverse && s.spread==7 && s.reverb==8,
               "saved control order or Q31 truncation changed")) return 1;
     p[0]=0x7fffffff; p[1]=-1; p[7]=0;
     block();
@@ -301,19 +383,19 @@ int main() {
     p[4]=0; initialize(s);
     for (unsigned b=0;b<20;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
     for(unsigned n=0;n<64;++n) clean[n]=l[n];
-    p[4]=0x7fffffff; initialize(s);
+    p[4]=0x40000000; initialize(s);
     for (unsigned b=0;b<20;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
     bool noisy=false; for(unsigned n=0;n<64;++n) noisy |= l[n]!=clean[n];
     if(!check(noisy,"noise must add signal-dependent texture")) return 1;
     opxy::i32 high_noise[64]; for(unsigned n=0;n<64;++n) high_noise[n]=l[n];
-    p[4]=0x40000000; initialize(s);
+    p[4]=0x20000000; initialize(s);
     for (unsigned b=0;b<20;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
     bool different=false; for(unsigned n=0;n<64;++n) different |= l[n]!=high_noise[n];
     if(!check(different,"noise values must change texture")) return 1;
     for(unsigned b=0;b<20;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=0; block(); for(unsigned n=0;n<64;++n) if(!check(l[n]==0 && r[n]==0,"noise must stop with input")) return 1; }
     // A moderate setting must produce an audible-scale residual on a quiet
     // tone, rather than merely changing one or two integer samples.
-    p[4]=773094113; initialize(s);
+    p[4]=386547057; initialize(s);
     double signal_energy=0, residual_energy=0;
     for (unsigned b=0;b<100;++b) {
         for (unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(171798691.0*std::sin((b*64+n)*0.062689));
@@ -326,9 +408,9 @@ int main() {
         }
     }
     if(!check(residual_energy>signal_energy*0.01 && residual_energy<signal_energy*0.5,"moderate noise must be audible and bounded")) return 1;
-    // At full Noise, the added layer remains below the input on a steady
+    // At Noise 100, the added layer remains below the input on a steady
     // test tone while still producing a distinct texture.
-    p[4]=0x7fffffff; initialize(s); signal_energy=0; residual_energy=0;
+    p[4]=0x40000000; initialize(s); signal_energy=0; residual_energy=0;
     for (unsigned b=0;b<100;++b) {
         for (unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(171798691.0*std::sin((b*64+n)*0.062689));
         block();
@@ -349,8 +431,7 @@ int main() {
     p[6]=0; p[7]=0x7fffffff; initialize(s);
     for(unsigned b=0;b<40;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=0; block(); for(unsigned n=0;n<64;++n) if(!check(l[n]==0 && r[n]==0,"reset must hide old reverb memory")) return 1; }
     p[7]=0;
-    // A high-frequency tone must change with sample-rate reduction and with
-    // the independent residue control. Let the filters settle before comparing.
+    // Without Alias, sweeping Speed must leave the entire input untouched.
     opxy::i32 baseline[64];
     p[4]=0; p[5]=0x7fffffff; p[0]=p[6]=p[7]=0; p[3]=0x40000000;
     initialize(s);
@@ -358,8 +439,8 @@ int main() {
     for(unsigned n=0;n<64;++n) baseline[n]=l[n];
     initialize(s); p[5]=0x10000000;
     for (unsigned b=0;b<10;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
-    bool rate_changes=false; for(unsigned n=0;n<64;++n) rate_changes |= l[n]!=baseline[n];
-    if(!check(rate_changes,"rate control must alter waveform")) return 1;
+    for(unsigned n=0;n<64;++n)
+        if(!check(l[n]==baseline[n],"Speed must not alter the source without Alias")) return 1;
     initialize(s); p[5]=0x7fffffff; p[0]=0x7fffffff;
     for (unsigned b=0;b<10;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
     bool alias_changes=false; for(unsigned n=0;n<64;++n) alias_changes |= l[n]!=baseline[n];
@@ -387,7 +468,7 @@ int main() {
     }
     if(!check(half_energy>0 && full_energy>half_energy*3.5 && full_energy<half_energy*4.5,"alias level must scale linearly")) return 1;
     // Clock's normalized endpoints map to 2 kHz and 14 kHz.
-    p[0]=0x7fffffff; p[1]=0; initialize(s);
+    p[0]=0x7fffffff; p[1]=p[5]=0; initialize(s);
     for (unsigned n=0;n<64;++n) l[n]=r[n]=0;
     block();
     const opxy::u32 low_inc=2000u*65536u/44100u;
@@ -398,7 +479,7 @@ int main() {
     // A 1 kHz input and a 9.2 kHz sample clock create an image near
     // 8.2 kHz. Low Tone should add energy near half that image frequency.
     static double samples[2][8192];
-    p[0]=p[5]=0x7fffffff; p[3]=0x40000000; p[1]=1288490188; p[4]=p[6]=p[7]=0;
+    p[0]=0x7fffffff; p[5]=0x7fffffff; p[3]=0x40000000; p[1]=1288490188; p[4]=p[6]=p[7]=0;
     for (unsigned mode=0;mode<2;++mode) {
         p[2]=mode ? 0x7fffffff : 0; initialize(s);
         for (unsigned block_index=0;block_index<160;++block_index) {
@@ -415,7 +496,7 @@ int main() {
     }
     if(!check(peak[0]>peak[1]*4,"low tone should add an octave-down alias image")) return 1;
     // A held level must still produce moving grit, centered for mono input.
-    initialize(s); p[0]=0; p[3]=0x7fffffff; p[4]=773094113;
+    initialize(s); p[0]=0; p[3]=0x7fffffff; p[4]=386547057;
     for(unsigned b=0;b<80;++b) {
         for(unsigned n=0;n<64;++n) l[n]=r[n]=0x10000000;
         block();
@@ -453,7 +534,7 @@ int main() {
     const double leakage=std::sqrt(in_phase*in_phase+quadrature*quadrature)/(4000*200000000.0);
     if(!check(leakage<0.15,"alias layer must suppress the bass fundamental")) return 1;
 
-    // An interior clock drifts slightly without moving the Rate phase.
+    // The interior alias clock retains its original 0.25% depth.
     initialize(s); p[1]=0x40000000;
     const unsigned center=8000u*65536u/44100u;
     bool drifted=false;
@@ -463,7 +544,7 @@ int main() {
         block();
         int shift=static_cast<int>((s.phase_alias-before-64u*center+32768u)&65535u)-32768;
         drifted |= shift!=0;
-        if(!check(std::abs(shift)<=64*static_cast<int>(center/400) && !s.phase_rate,"clock drift exceeds bounds or affects Rate")) return 1;
+        if(!check(std::abs(shift)<=64*static_cast<int>(center/400),"default clock drift exceeds bounds")) return 1;
     }
     if(!check(drifted,"interior alias clock must drift")) return 1;
     return 0;

@@ -27,7 +27,7 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 ## Its page and controls
 
-- [ ] Alias, Clock, Tone, Mix, Noise, Rate, Spread and Reverb through their whole ranges, both directions: the sound follows, with no clicks, jumps or
+- [ ] Alias, Clock, Tone, Mix, Noise, Speed, Spread and Reverb through their whole ranges, both directions: the sound follows, with no clicks, jumps or
       silence at the ends; the value shown reads in its unit (Hz, ms, %, a name)
 - [ ] Fast turns: the value keeps up, no flicker or slowdown
 - [ ] Controls with an alternate (an encoder press, a second page): pressing switches, the page shows
@@ -41,30 +41,32 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 ## Sound
 
-- [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; Tone blends in a lower-octave alias texture at low settings and brightens it at high settings
-- [ ] Noise zero adds no texture; increase it while playing to hear its level and character change, checking that settings below 50 remain dark, and confirm the added noise stops with silent input
-- [ ] At full Rate with Alias, Spread and Reverb off, play short, separated hits at low and high Noise. Listen for missing attacks and grain leaking into the gaps.
-- [ ] Turn Rate down and sweep Noise slowly across 50 on a held chord. Check that the brighter edge comes in gradually and the grain stops when the input ends.
-- [ ] Rate reduces the sample rate and returns to clean at its maximum setting
-- [ ] With Rate at maximum and other layers off, isolate Alias at browser Mix 200 (device maximum). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
+- [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; with Speed at `1/2`, Tone blends in an octave-down alias texture at low settings and brightens it at high settings
+- [ ] Sweep Noise from 0 to 100 on a sustained note. Check the original dark range below 50 and the brightening above 50. Stop the input and listen for leaks.
+- [ ] Set Alias, Spread and Reverb to zero and Mix to 100. From Noise 100 to 200, listen for a steady note and a fading bright texture. At 150 the grain should have half its peak amplitude. At 200 it should disappear. Jump between 0 and 200 and listen for bursts.
+- [ ] With Alias, Spread and Reverb off, play short, separated hits at low and high Noise. Listen for missing attacks and grain leaking into the gaps.
+- [ ] Sweep Noise slowly across 50 on a held chord. Check that the brighter edge comes in gradually and the grain stops when the input ends.
+- [ ] Play short notes with Alias high and Tone at zero. Turn Speed through `R23`, `R93`, `R/2`, `1/4` and `1/2`. Confirm that all five captions fit. Listen for short reverse, long reverse, half-speed reverse, then forward two octaves down and one octave down.
+- [ ] Hold a chord and move quickly between short and long slices. Listen for clicks, dropouts or stale notes. Repeat at maximum Tone, then with Alias off. Speed should have no audible effect in either case.
+- [ ] With Speed at `1/2` and other layers off, isolate Alias at browser Mix 200 (device maximum). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
 - [ ] Play a bass note and a high chord together. Raise Spread and Reverb. Listen for a steady bass center, clear early reflections and a darker tail.
 - [ ] With Spread and Reverb off, pan a source hard left, then hard right. Check that Mix 0 preserves the pan and the midpoint centers either source. Turn up Alias and Noise and check that the texture stays centered.
-- [ ] Start with a wide stereo source. Set Rate to full, turn off the other layers and raise Mix to maximum. Listen for near silence on both channels. Raise Spread and Reverb separately and confirm each creates stereo from the centered return.
+- [ ] Start with a wide stereo source. Turn off the other layers and raise Mix to maximum. Listen for near silence on both channels. Raise Spread and Reverb separately and confirm each creates stereo from the centered return.
 - [ ] Hold a high note with Reverb at maximum and Spread off. Listen for stepping as the pitch moves, then release the note and check that the tail fades smoothly.
 - [ ] With Spread high and Reverb off, hold a bright note through a full modulation cycle. Listen for smooth stereo movement without ticks or buzzing, then check the mono sum.
-- [ ] At full Rate, switch Alias and Noise off, then back on. Check for continuous stereo movement and clean filter decay while switching.
+- [ ] Switch Alias and Noise off, then back on. Check for continuous stereo movement and clean filter decay while switching.
 - [ ] While playing, sweep Mix from zero through the midpoint to maximum with all layers active and Tone below maximum. Listen for interruptions, especially with both sends loaded.
 - [ ] Hold a note with Tone low and Spread up for at least 10 seconds. Turn Alias and Reverb off for a second, then bring them back several times. Listen for clicks, repeated gaps or a burst of an earlier note.
 - [ ] With Spread off, send isolated hits into Reverb at 40, 80 and maximum. Check for clear first reflections and a smooth tail that fades to silence without a sustained tone.
-- [ ] At Mix 200 in the preview or maximum on the device, turn off Spread, Noise and Alias, set Rate to full and Reverb to 80%. Play a short bright hit. Listen for stereo reflections around 45 ms followed by a darker tail. Turn Reverb off, wait for silence and turn it back on without another hit. Check that no old reflections return.
+- [ ] At Mix 200 in the preview or maximum on the device, turn off Spread, Noise and Alias, set Reverb to 80%. Play a short bright hit. Listen for stereo reflections around 45 ms followed by a darker tail. Turn Reverb off, wait for silence and turn it back on without another hit. Check that no old reflections return.
 - [ ] Reset and switch effects with nonzero reverb, checking for stale sound
 - [ ] Check quiet and loud input at control extremes for unexpected distortion or jumps
 
 ## Full-width display
 
 - [ ] Check that the two parameter rows occupy the top 38 pixels. Press an encoder and sweep all four positions on the second page. Switch back and confirm that the original values return. Watch for any overlap between the labels and the room, including during page changes.
-- [ ] With a sustained send, watch several chases. Confirm both figures run in both directions, grip poles and land on the deck edges. Check that the lizard follows the mouse into the same vent, the three pulses travel through the bend and the next route changes. At both minimum and maximum Clock and Rate, check for one second of dark vents between the last departure pulse and the first arrival pulse. Rain and scenery should keep moving. Listen for interruptions.
-- [ ] Check all four vent grilles at actual size. Look for clipped tails at the top and bottom, and check the rain and reflections across the full width. Sweep Clock, Rate, Noise, Spread and Reverb. Confirm a smooth change of pace and following distance and that high jumps stay below the header.
+- [ ] With a sustained send, watch several chases. Confirm both figures run in both directions, grip poles and land on the deck edges. Check that the lizard follows the mouse into the same vent, the three pulses travel through the bend and the next route changes. At both minimum and maximum Clock, check for one second of dark vents between the last departure pulse and the first arrival pulse. Rain and scenery should keep moving. Listen for interruptions.
+- [ ] Check all four vent grilles at actual size. Look for clipped tails at the top and bottom, and check the rain and reflections across the full width. Sweep Clock, Noise, Spread and Reverb. Confirm a smooth change of pace and following distance and that high jumps stay below the header.
 - [ ] With silent input, watch for at least 49 seconds. Check that Chainwell, Drydock, Outfall, Viaduct, Thicket and Dynamo appear in order and wrap around. Each room should hold for seven seconds and fade smoothly into the next over one second. Look for flashes, leftover transparent shapes or fading foreground elements. Dynamo's fan should turn slowly around a fixed hub.
 - [ ] In Outfall, set Alias to zero and stop playback. Check that the two streams flow at different rhythms, with spray and foam below the grates. Watch both streams fade with the room. Starting in Outfall in the tester, enable reduced motion and check that the water stops.
 - [ ] Sweep Alias while watching the rain. At zero, check for no rain or rain splashes. At halfway, expect about half as many streaks as at maximum. At maximum, check both animals are still easy to follow.
@@ -107,8 +109,8 @@ Unmute it everywhere.
       **qa** loads as last saved
 - [ ] Load **plain**: track 1 has its own sound, nothing of **qa** shows. Load **qa** again: all back
 - [ ] While playing, load **plain** and then **qa** again: nothing freezes, no stray values
-- [ ] If an SDK 1 Silt project is available, open a copy on the SDK 2 build. Check the original two page assignments, saved control positions, Mix response and tail before saving a new copy.
-- [ ] Add Silt to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise at zero and Rate at maximum. Reload a saved project and check that its own settings remain in place.
+- [ ] If an SDK 1 Silt project is available, open a copy on the SDK 2 build. Check that the old Rate position now controls Speed and Noise covers twice its old range. Set Speed to `1/2` and halve the old Noise position to compare against full Rate.
+- [ ] Add Silt to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise at zero and Speed at `1/2`. Reload a saved project and check that its own settings remain in place.
 - [ ] On a firmware without Silt, open **qa**: it loads, and the rest of the project plays
 
 ## CPU
@@ -118,8 +120,8 @@ Unmute it everywhere.
       kept with the commit it measured
 - [ ] Run `sdk.py profile report`: inspect both average CPU (`block_percent`) and worst observed block
       CPU (`peak_percent`), and the workload that produced the spike; a heaviest-setting average is not a peak
-- [ ] Also try loud stereo with Mix 200, Clock 47, Tone 0, Rate 49 and the other controls at maximum. Repeat at Clock 100, Tone 99 and Rate 0. Check for dropouts and compare against a centered mono send on a fresh instance.
-- [ ] Try all eight controls at maximum. Then keep the others high and set Tone to 99%, Mix just above the midpoint and Rate to 49%. Listen for dropouts on loud stereo input.
+- [ ] Also try loud stereo with Mix 200, Clock 47, Tone 0, Noise 100 and the other controls at maximum. Repeat at Clock 100, Tone 99, Noise 150 and Speed `R93`. Check for dropouts and compare against a centered mono send on a fresh instance.
+- [ ] Try all eight controls at maximum. Then keep the others high and set Tone to 99%, Mix just above the midpoint and Noise to half travel. Listen for dropouts on loud stereo input.
 - [ ] Before submitting, copy the complete generated `cpu` member into the catalog entry; resolve clipped
       or invalid peaks rather than omitting them. Hardware evidence still pending means submission is not ready
 

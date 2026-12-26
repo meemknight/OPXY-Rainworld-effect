@@ -2,7 +2,6 @@
 #include <opxy/hardware/Facts.hpp>
 #include <opxy/math/Q15.hpp>
 #include <opxy/math/Q31.hpp>
-#include <opxy_generated/silt/parameters.hpp>
 
 namespace silt {
 namespace {
@@ -16,18 +15,40 @@ i32 gain(i32 x, i32 g) { return ((x>>1)*g+8192)>>14; }
 /// For Q15 differences with gain <= 1, or one Q15 sample with gain <= 1.5.
 /// These products fit i32. Keep gain() for the wider noise and spread paths.
 i32 scale15(i32 x, i32 g) { return (x*g)/32768; }
-// Keep the original 15-bit truncation and one smoothing step per block.
-i32 smooth(i32& value, opxy::parameters::NormalizedValue input, bool ready) {
-    const i32 target=input.toQ31()/65536;
+/// Move once per audio block toward a Q15 target in 0..32768, including exact unity.
+i32 smoothTarget(i32& value, i32 target, bool ready) {
     const i32 delta=target-value;
     const i32 step=delta/8;
     if (!ready) value=target;
     else if (delta) value+=step ? step : (delta>0 ? 1 : -1);
     return value;
 }
+/// Retain 15-bit truncation for ordinary normalized controls.
+i32 smooth(i32& value, opxy::parameters::NormalizedValue input, bool ready) {
+    return smoothTarget(value,input.toQ31()/65536,ready);
+}
 u32 random_word(u32& seed) {
     seed=1664525u*seed+1013904223u;
     return seed;
+}
+/// One alias-clock increment per 64-frame block, in Q16 cycles/sample.
+/// Preserve the original pitch motion of up to 0.25% within 2..14 kHz.
+inline u32 driftClock(State& s, u32 nominal) {
+    // Keep the original random slopes, each lasting 256 blocks (~372 ms).
+    if (!s.drift_blocks) {
+        const i32 target=static_cast<i32>(random_word(s.drift_rng)>>16)-32768;
+        s.drift_step=(target-s.drift)/256;
+        s.drift_blocks=256;
+    }
+    --s.drift_blocks;
+    s.drift+=s.drift_step;
+    constexpr u32 fs=opxy::hardware::kSampleRate;
+    constexpr i32 lo=2000*65536/fs, hi=14000*65536/fs;
+    const i32 center=static_cast<i32>(nominal);
+    i32 depth=static_cast<i32>(nominal/400u);
+    if (depth>center-lo) depth=center-lo;
+    if (depth>hi-center) depth=hi-center;
+    return static_cast<u32>(center+depth*s.drift/32768);
 }
 /// Exact floor(envelope/5) for 0..32768, without a division per sample.
 /// The approximation to 1/5 adds at most 0.025 to the quotient, while
@@ -47,7 +68,7 @@ inline i32 centerSample(i32 left, i32 right) {
     return (left>>1)+(right>>1);
 }
 // Seven quarter-rate rings, a full-rate reflection line, and a
-// full-rate octave line with 80 words of scratch for wrapped reads.
+// one alias playback ring with 80 words of scratch for wrapped reads.
 constexpr u32 frames=opxy::block_frames;
 constexpr u32 scale=4;
 constexpr u32 sz=2048/scale;
@@ -71,6 +92,37 @@ const i32* window(i32* line,u32 size,u32 write,u32 valid,u32 age,u32 extra=0) {
     for (u32 n=0;n<count;++n)
         temp[n]=valid+n>=age ? line[(at+n)&(size-1)] : 0;
     return temp;
+}
+
+/// Long reverse modes store 16 samples per block, extending the slice to 93 ms.
+inline bool longSlices(params::Speed speed) {
+    return speed==params::Speed::LongReverse || speed==params::Speed::HalfReverse;
+}
+
+/// Return the block's Q15 Tone blend. Cross through the direct residue over
+/// 16 blocks when moving heads. On a storage rate change, refill half the
+/// ring under the direct signal before bringing the new heads back in.
+inline i32 selectSpeed(State& s, params::Speed requested, i32 tone) {
+    constexpr opxy::u8 fade=16;
+    if (!s.alias_valid || tone==32767) {
+        if (longSlices(s.speed)!=longSlices(requested)) s.alias_valid=0;
+        s.speed=requested;
+        s.speed_fade=0;
+        return tone;
+    }
+    if (s.speed!=requested) {
+        if (s.speed_fade<fade) ++s.speed_fade;
+        if (s.speed_fade>=fade) {
+            if (longSlices(s.speed)!=longSlices(requested)) {
+                s.alias_valid=0;
+                s.speed_fade=fade+(longSlices(requested) ? 64 : 16);
+            }
+            s.speed=requested;
+        }
+    } else if (s.speed_fade) {
+        --s.speed_fade;
+    }
+    return s.speed_fade>=fade ? 32767 : tone+(((32767-tone)*s.speed_fade)>>4);
 }
 
 /// Fold the Spread phase into a triangle, in 1/128-sample units.
@@ -199,34 +251,27 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
     const params::Values controls{p};
     const i32 alias=smooth(s.alias,controls.alias(),s.ready);
     const i32 clock=smooth(s.clock,controls.clock(),s.ready);
-    const i32 tone=smooth(s.tone,controls.tone(),s.ready);
+    const i32 tone=selectSpeed(s,controls.speed(),smooth(s.tone,controls.tone(),s.ready));
     const i32 wet=smooth(s.mix,controls.mix(),s.ready);
-    const i32 noise_level=smooth(s.noise,controls.noise(),s.ready);
-    const i32 rate=smooth(s.rate,controls.rate(),s.ready);
+    // Split Noise into texture (0..100) and post-limiter trim (100..200).
+    // Correct the rounded Q31 midpoint when doubling the lower half so
+    // the original 0..100 settings retain their exact quantizer steps.
+    const i32 word=controls.noise().toQ31();
+    const i32 position=(word-(word>0x20000000))>>15;
+    // Both endpoints are silent. Jumping straight between them must not
+    // open the grain gate while the two controls ramp in opposite directions.
+    const bool muted=!s.noise || !s.noise_trim;
+    const bool ramp=s.ready && !(muted && (!position || position==65535));
+    const i32 grain=smoothTarget(s.noise,position<32768 ? position : 32767,ramp);
+    const i32 trim=smoothTarget(s.noise_trim,position<32768 ? 32768 : 65535-position,ramp);
+    const i32 noise_level=trim ? grain : 0;
     const i32 spread=smooth(s.spread,controls.spread(),s.ready);
     const i32 verb=smooth(s.reverb,controls.reverb(),s.ready);
     s.ready=1;
     constexpr u32 sample_rate=opxy::hardware::kSampleRate;
-    const u32 rate_hz=1000u+static_cast<u32>(rate)*(sample_rate-1000u)/32767u;
     const u32 clock_hz=2000u+static_cast<u32>(clock)*12000u/32767u;
-    const u32 rate_inc=rate_hz*65536u/sample_rate, alias_inc=clock_hz*65536u/sample_rate;
-    // A new random slope every 372 ms, for the alias clock. Limit
-    // excursions to 0.25% and keep the endpoints and Rate clock fixed.
-    if (!s.drift_blocks) {
-        const i32 target=static_cast<i32>(random_word(s.drift_rng)>>16)-32768;
-        s.drift_step=(target-s.drift)/256;
-        s.drift_blocks=256;
-    }
-    --s.drift_blocks;
-    s.drift+=s.drift_step;
-    const i32 center=static_cast<i32>(alias_inc);
-    const i32 lo=2000*65536/sample_rate, hi=14000*65536/sample_rate;
-    // Center is 2972..20805. Use unsigned quotients so the native
-    // compiler can use the same constant-divisor path as the clocks.
-    i32 depth=static_cast<i32>(alias_inc/400u);
-    if (depth>center-lo) depth=center-lo;
-    if (depth>hi-center) depth=hi-center;
-    const u32 tick=static_cast<u32>(center+depth*s.drift/32768);
+    const u32 alias_inc=clock_hz*65536u/sample_rate;
+    const u32 tick=driftClock(s,alias_inc);
     const i32 tracking=static_cast<i32>(alias_inc/3u);
     const i32 feedback=22000+gain(9700,verb);
     const i32 alias_gain=alias+gain(alias,clock/2);
@@ -259,7 +304,7 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
         i32 low=s.noise_low,warm=s.noise_warm,dark=s.noise_dark,level=s.noise_env;
         u32 seed=s.noise_rng;
         // The envelope sees every input. Grain runs once per pair on the
-        // first pre-Rate sample. Gate silent samples in the main loop.
+        // first sample. Gate silent samples in the main loop.
         i32 old=s.lastGrain;
         for(u32 i=0;i<frames/2;++i) {
             const u32 n=i*2;
@@ -282,6 +327,8 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
             i32 noise=gain(gain(color,env),noise_gain)*3;
             if (noise>limit) noise=limit;
             if (noise< -limit) noise= -limit;
+            // Attenuate only the bounded grain, before expanding the pair.
+            noise=(noise*trim+16384)>>15;
             // Interpolate the warm grain. Above 50, gradually decorrelate
             // the pair with an unused bit of the dither word so the bright
             // texture extends past 11 kHz without doubling the filter work.
@@ -292,84 +339,97 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
         }
         s.lastGrain=old;s.noise_env=level;s.noise_low=low;s.noise_warm=warm;s.noise_dark=dark;s.noise_rng=seed;
     }
-    // At full Rate the input is held for exactly one sample. Wait for
-    // the high-cut filter to empty before skipping the degradation stage.
-    if (!alias && !noise_level && rate_inc==65536u && !s.air) {
+    const bool decimate=longSlices(s.speed);
+    const u32 chunk=decimate ? frames/4 : frames;
+    // Let the high-cut filter empty before skipping the texture stage.
+    if (!alias && !noise_level && !s.air) {
         s.phase_alias=(s.phase_alias+opxy::block_frames*tick)&65535u;
         for (u32 n=0;n<opxy::block_frames;++n)
             wet_l[n]=static_cast<opxy::i16>(centerSample(left[n],right[n])>>16);
-        s.held=wet_l[opxy::block_frames-1];
     } else {
-        // The aligned write cursor stays within one half of the ring.
-        // Each octave head advances by 32 samples over 64 output frames.
-        constexpr u32 headSize=frames/2+1;
-        const bool octaveOn=alias && tone<32767;
+        // Two heads a half-window apart read the residue only. The pitch
+        // ratio is in quarter-speed units, with negative values for reverse.
+        using params::Speed;
+        const i32 rate=s.speed==Speed::Half ? 2 : s.speed==Speed::Quarter ? 1 :
+                       s.speed==Speed::HalfReverse ? -2 : -4;
+        const u32 write=(decimate ? s.playhead>>2 : s.playhead)&mask;
+        const u32 span=rate<0 ? 1024u : 2048u;
+        const u32 pos=write&(span-1);
+        const u32 half=span>>1;
+        const bool playback=alias && tone<32767;
         i32* line=b.words+aliasBase;
-        const i32* headA=octaveOn
-            ? window<headSize>(line,2048,s.write,s.alias_valid,64+(s.write>>1)) : nullptr;
-        const i32* headB=octaveOn
-            ? window<headSize>(line,2048,s.write,s.alias_valid,64+((s.write^1024u)>>1),40) : nullptr;
-        const i32 direction=s.write<1024u ? 1 : -1;
-        i32 weight=static_cast<i32>(s.write<1024u ? s.write : 2047u-s.write);
-        i32* out=line+s.write;
-        i32 held=s.held, aliasHeld=s.alias_hold, lowPass=s.alias_low, body=s.body_sum, air=s.air;
-        u32 ratePhase=s.phase_rate, aliasPhase=s.phase_alias;
+        auto head=[&](u32 phase) {
+            const u32 age=chunk+((phase*static_cast<u32>(4-rate))>>2);
+            const u32 extra=phase<half ? 0u : 40u;
+            if (decimate) return window<16>(line,2048,write,s.alias_valid,age,extra);
+            // R23 ages and writes align to 64 samples, so neither head wraps.
+            if (rate<0) return window<64>(line,2048,write,s.alias_valid,age);
+            return window<33>(line,2048,write,s.alias_valid,age,extra);
+        };
+        const i32* headA=playback ? head(pos) : nullptr;
+        const i32* headB=playback ? head(pos^half) : nullptr;
+        // Common Q11 crossfade and Q4 read position keep the inner loop fixed.
+        const i32 slope=decimate ? 1 : rate<0 ? 4 : 2;
+        const i32 direction=pos<half ? slope : -slope;
+        const u32 distance=pos<half ? pos : span-1-pos;
+        i32 weight=static_cast<i32>(distance)*(rate<0 ? 4 : 2);
+        const i32 stride=decimate ? rate : rate*4;
+        const i32 start=rate<0 ? -stride*63 : rate==2 ? stride : 0;
+        i32* out=decimate ? work+frames : line+write;
+        i32 aliasHeld=s.alias_hold, lowPass=s.alias_low, body=s.body_sum, air=s.air;
+        u32 aliasPhase=s.phase_alias;
         // Specialize the common paths once per block. Keep one loop body
         // so the general path has identical filter and clock behavior.
-        auto render=[&](bool changeRate,bool withNoise,bool withAlias,bool useOctave)
+        auto render=[&](bool withNoise,bool withAlias,bool usePlayback)
                         __attribute__((always_inline)) {
+            i32 read=start;
             for (u32 n=0;n<opxy::block_frames;++n) {
                 const i32 input=withNoise ? wet_l[n] : (centerSample(left[n],right[n])>>16);
-                bool rate_tick=true;
-                if (changeRate) {
-                    ratePhase+=rate_inc; rate_tick=ratePhase>=65536;
-                    ratePhase&=65535u;
-                }
                 aliasPhase+=tick; bool alias_tick=aliasPhase>=65536;
                 aliasPhase&=65535u;
-                if (rate_tick) held=input;
                 if (withAlias && alias_tick) aliasHeld=input;
                 i32 layer=0;
                 if (withAlias) {
                     // Low pass follows the held signal. Its high-frequency residue is
                     // a colored artifact layer, not a mathematically isolated alias.
                     lowPass+=((aliasHeld-lowPass)*tracking+16384)>>15;
-                    // Reject the note before pitching the residue down. A second
-                    // pole at 1.46 kHz keeps low keys out of the octave layer.
+                    // A second pole at 1.46 kHz keeps low keys out of the playback layer.
                     const i32 high=aliasHeld-lowPass;
                     body+=3*(high-(body>>4));
                     const i32 residue=saturate(high-(body>>4));
-                    // Two overlapping delay heads traverse the alias residue at half
-                    // speed. Crossfading the heads hides their resets. This shifts the
-                    // alias layer down an octave without changing the dry source.
                     out[n]=residue;
-                    i32 octave=0;
-                    if (useOctave) {
-                        const u32 index=(n+1)>>1;
+                    i32 played=0;
+                    if (usePlayback) {
+                        const u32 index=static_cast<u32>(read)>>4;
+                        read+=stride;
                         const i32 first=headA[index],second=headB[index];
-                        octave=second+(((first-second)*weight+512)>>10);
+                        played=second+(((first-second)*weight+1024)>>11);
                         weight+=direction;
                     }
-                    layer=octave+(((residue-octave)*tone+16384)>>15);
+                    layer=played+(((residue-played)*tone+16384)>>15);
                 }
                 const i32 noise=(withNoise && input) ? work[n] : 0;
                 // Recover some image level after cutting the body. Roll off
                 // the top octave of the added signal only (~9.3 kHz at -3 dB).
                 const i32 image=((layer*alias_gain+16384)>>15);
-                const i32 added=held-input+3*image;
+                const i32 added=3*image;
                 air=added+(((air-added)*5+8)>>4);
                 wet_l[n]=static_cast<opxy::i16>(saturate(input+air+noise));
             }
         };
-        if (octaveOn && !noise_level && rate_inc==65536u) {
-            render(false,false,true,true);
-        } else if (octaveOn && noise_level) {
-            render(true,true,true,true);
+        if (playback && !noise_level) {
+            render(false,true,true);
+        } else if (playback && noise_level) {
+            render(true,true,true);
         } else {
-            render(true,noise_level!=0,alias!=0,octaveOn);
+            render(noise_level!=0,alias!=0,false);
         }
-        s.held=held; s.alias_hold=aliasHeld; s.alias_low=lowPass; s.body_sum=body; s.air=air;
-        s.phase_rate=ratePhase; s.phase_alias=aliasPhase;
+        if (alias && decimate) {
+            for (u32 j=0;j<frames/4;++j)
+                line[write+j]=(out[4*j]+out[4*j+1])>>1;
+        }
+        s.alias_hold=aliasHeld; s.alias_low=lowPass; s.body_sum=body; s.air=air;
+        s.phase_alias=aliasPhase;
     }
     // Update the slow delay at the midpoint of each 512-frame interval.
     // Motion is below 0.005 samples per interval. Interpolate each
@@ -385,7 +445,8 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
     static_assert(2048%opxy::block_frames==0,"Delay ring must contain whole blocks");
     s.write=(s.write+opxy::block_frames)&mask;
     if (s.valid<2048) s.valid+=opxy::block_frames;
-    if (alias && s.alias_valid<2048) s.alias_valid+=opxy::block_frames;
+    s.playhead=static_cast<opxy::u16>(s.playhead+frames);
+    if (alias && s.alias_valid<2048) s.alias_valid+=chunk;
     if (verb && s.reverb_valid<2048) s.reverb_valid+=opxy::block_frames;
     // Even at zero Mix the delay histories above must advance.
     if (!wet) return;

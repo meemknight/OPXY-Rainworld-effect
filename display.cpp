@@ -64,11 +64,13 @@ inline void advance(DisplayState& s, const EffectScreenInput& input)
 {
     const auto v = input.slots();
     const u32 dt = static_cast<u32>(clamp(input.elapsed(), 0, 102));
-    const u32 pace = 16u + (static_cast<u32>(v[1]) >> 27) + (static_cast<u32>(v[5]) >> 28);
+    // Keep the original full-rate chase pace. Speed affects only alias playback.
+    const u32 pace = 23u + (static_cast<u32>(v[1]) >> 27);
     u32 ticks = (dt * pace + 16u) >> 5;
-    s.weather += ticks * (2u + (static_cast<u32>(v[4]) >> 29));
-    // Measure the extra second in active display time, independent of Clock
-    // and Rate. Only the part of a frame past the pause advances the chase.
+    // Noise's upper half trims the same bright grain, keeping rain speed steady.
+    s.weather += ticks * (2u + static_cast<u32>(clamp(v[4] >> 28, 0, 3)));
+    // Measure the extra second in active display time, independent of Clock.
+    // Only the part of a frame past the pause advances the chase.
     if (s.pause) {
         if (dt <= s.pause) {
             s.pause = static_cast<u16>(s.pause - dt);

@@ -63,7 +63,7 @@
       "mapping": {
         "kind": "linear",
         "minimum": 0,
-        "maximum": 1
+        "maximum": 2
       },
       "control": 0,
       "slot": 4,
@@ -71,18 +71,39 @@
       "caption": "stock00to99"
     },
     {
-      "id": "rate",
-      "label": "Rate",
+      "id": "speed",
+      "label": "Speed",
       "default": 1,
       "mapping": {
-        "kind": "linear",
-        "minimum": 0,
-        "maximum": 1
+        "kind": "enum",
+        "labels": [
+          {
+            "id": "shortReverse",
+            "label": "R23"
+          },
+          {
+            "id": "longReverse",
+            "label": "R93"
+          },
+          {
+            "id": "halfReverse",
+            "label": "R/2"
+          },
+          {
+            "id": "quarter",
+            "label": "1/4"
+          },
+          {
+            "id": "half",
+            "label": "1/2"
+          }
+        ]
       },
       "control": 1,
       "slot": 5,
       "unit": "none",
-      "caption": "stock00to99"
+      "caption": "enumLabel",
+      "description": "Playback of the low Tone layer. R23 and R93 reverse short and long slices. R/2 reverses at half speed. 1/4 and 1/2 play forward."
     },
     {
       "id": "spread",
@@ -160,9 +181,15 @@
         []
       ],
       [
-        "rate",
+        "speed",
         false,
-        []
+        [
+          "shortReverse",
+          "longReverse",
+          "halfReverse",
+          "quarter",
+          "half"
+        ]
       ],
       [
         "spread",
