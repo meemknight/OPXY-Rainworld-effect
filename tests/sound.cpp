@@ -66,14 +66,16 @@ static bool routing() {
     return true;
 }
 
-/// Compare both ends of the Q31 range and the negative rounding boundary.
+/// Check full-range dry and processed samples against a wide interpolation.
 static bool mixPrecision() {
     const opxy::i32 values[]={-2147483647-1,-123456789,-1,0,1,123456789,2147483647};
-    for (auto x : values) {
-        for (auto g : values) {
-            if (g<0) continue;
-            const auto delta=opxy::q31::multiply(x,g)-scaleQ31(x,g);
-            if (delta<0 || delta>1) return false;
+    const opxy::i32 gains[]={0,1,4915,8192,9929,16383,16384};
+    for (auto x : values) for (auto y : values) {
+        if (centerSample(x,y)!=((opxy::i64{x}+y)>>1)) return false;
+        for (auto g : gains) {
+            const auto ref=x+(((opxy::i64{y}-x)*g)>>14);
+            const auto result=blend(x,y,g);
+            if (result<ref || result>ref+1 || (x==y && result!=x)) return false;
         }
     }
     return true;
@@ -82,13 +84,13 @@ static bool mixPrecision() {
 // Exercise dry history, both Mix ranges, ramps, ring
 // wraparound, resets with dirty memory and a long silent tail.
 static bool transitions() {
-    // Q15 reference using the original per-frame crossfade and linear
-    // interpolation formula with the eight-frame room and gain protection.
+    // Reference uses a 64-bit center and adds the Q15 processing difference
+    // to it before the crossfade. Includes the room and gain protection.
     const opxy::i32 baseline[16][2]={
-        {6465, -4373}, {6994, 10546}, {2322, 12873}, {-3244, 3435},
-        {1873, -2573}, {-1196, 2978}, {2392, 9688}, {6230, 687},
-        {15036, -5479}, {-3604, -8259}, {-158, -1039}, {19, 365},
-        {-36, 0}, {7, -28}, {13, -31}, {-13, 10},
+        {6465, -4373}, {6994, 10546}, {2323, 12874}, {-3244, 3436},
+        {1872, -2573}, {-1196, 2978}, {2392, 9688}, {6230, 687},
+        {15037, -5479}, {-3603, -8259}, {-158, -1039}, {19, 365},
+        {-36, 0}, {7, -28}, {12, -30}, {-12, 9},
     };
     opxy::u32 seed=17, sum=2166136261u;
     for (unsigned b=0;b<1024;++b) {
@@ -121,7 +123,7 @@ static bool transitions() {
         }
     }
     // Also protect every sample of the optimized signal against drift.
-    return sum==2833007599u;
+    return sum==3634331889u;
 }
 
 /// Check both channels against the per-frame reference through delay wrap, Spread reversals,
@@ -148,7 +150,7 @@ static bool delayContinuity() {
             sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
         }
     }
-    return sum==1364348441u;
+    return sum==2212361619u;
 }
 
 /// Protect both bright reflections and the first four diffuse delay taps.
@@ -168,7 +170,7 @@ static bool firstReflections() {
             sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
         }
     }
-    return sum==1055605773u;
+    return sum==1913329093u;
 }
 
 /// A bipolar hit cancels in the eight-frame average, isolating the two
@@ -180,7 +182,7 @@ static bool brightReflections() {
     for (auto& value : p) value=0;
     p[3]=0x40000000;
     p[7]=1717986918;
-    const opxy::i32 reflection[]={4096*65534,-8191*65534,4096*65534};
+    const opxy::i32 reflection[]={4096*65536,-8191*65536,4096*65536};
     for (unsigned b=0;b<68;++b) {
         for (unsigned n=0;n<64;++n) l[n]=r[n]=0;
         if (!b) {
@@ -214,7 +216,7 @@ static bool reverbDistance() {
         for (unsigned n=0;n<64;++n) l[n]=r[n]=n ? 0 : 0x40000000;
         block();
         if (scratch[7*sz]!=early[i] || scratch[0]!=diffuse[i]) return false;
-        if (l[0]!=16384*65534 || r[0]!=l[0]) return false;
+        if (l[0]!=16384*65536 || r[0]!=l[0]) return false;
     }
     return true;
 }
@@ -257,7 +259,7 @@ static bool noiseTrim() {
             block();
             for (unsigned n=0;n<64;++n) {
                 const int source=((n&2) ? 1 : -1)*static_cast<int>(b+1)*128;
-                const int residue=l[n]/65534-source;
+                const int residue=l[n]/65536-source;
                 if (!step) full[b][n]=residue;
                 if (l[n]!=r[n] || std::abs(4*residue-full[b][n]*(4-static_cast<int>(step)))>4)
                     return false;
@@ -271,7 +273,7 @@ static bool noiseTrim() {
         for (int b=0;b<120;++b) {
             for (unsigned n=0;n<64;++n) l[n]=r[n]=0x10000000;
             block();
-            for (auto v:l) if (v!=4096*65534) return false;
+            for (auto v:l) if (v!=4096*65536) return false;
         }
     }
     return true;
@@ -292,8 +294,8 @@ static bool tapeResponse() {
             const int pos=x==32768 ? 32767 : x;
             for (unsigned n=0;n<64;++n) l[n]=r[n]=(n<32 ? pos : -x)*65536;
             block();
-            const int out=l[28]/65534;
-            if (l[28]!=r[28] || out<last || std::abs(out+l[60]/65534)>1) return false;
+            const int out=l[28]/65536;
+            if (l[28]!=r[28] || out<last || std::abs(out+l[60]/65536)>1) return false;
             if (!amount && out!=pos) return false;
             if (amount==0x7fffffff && x==256 && out<2*x) return false;
             last=out;
@@ -309,7 +311,7 @@ static bool tapeResponse() {
         block();
         for (auto v:l) if (v<=0) return false;
     }
-    return !s.tape && !s.tape_out && l[0]==32767*65534;
+    return !s.tape && !s.tape_out && l[0]==0x7fffffff;
 }
 
 /// A saturated hit carries into the next pair across a block boundary.
@@ -399,17 +401,16 @@ int main() {
     block();
     if(!check(l[40]>0x0fff0000 && l[40]<0x10010000,"clean wet path gain")) return 1;
     // Full extended mix removes the original signal, retaining only the
-    // processing difference. With all effects off, that difference is near
-    // the 16-bit internal quantization floor.
+    // processing difference. With all effects off it is exactly zero.
     initialize(s); p[3]=0x7fffffff;
     for (unsigned n=0;n<64;++n) l[n]=r[n]=123456789;
     block();
-    if(!check(std::abs(l[40])<150000,"200 mix must remove clean input")) return 1;
+    if(!check(l[40]==0 && r[40]==0,"200 mix must remove clean input")) return 1;
     // Midpoint keeps the previous 100% behavior.
     initialize(s); p[3]=0x40000000;
     for (unsigned n=0;n<64;++n) l[n]=r[n]=123456789;
     block();
-    if(!check(std::abs(l[40]-123456789)<150000,"100 mix must preserve the processed signal")) return 1;
+    if(!check(l[40]==123456789 && r[40]==l[40],"100 mix must preserve clean input")) return 1;
     // Noise adds a texture while preserving the original signal at zero.
     opxy::i32 clean[64];
     p[4]=0; initialize(s);

@@ -117,6 +117,7 @@
   "presets": {},
   "resources": {
     "bufferBytes": 24064,
+    "busShift": 8,
     "tailFrames": 441000,
     "display": {
       "stateBytes": 52,

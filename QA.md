@@ -42,6 +42,8 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 ## Sound
 
+- [ ] With a centered sustained note, turn Alias, Noise, Saturate, Spread and Reverb to 00. Sweep Mix from 00 to 30 to 50 on the device. Listen for buzzing in the quiet tail and repeat at low send levels. At Mix 99 a full send should go silent. Repeat after turning the five layers up and back down.
+- [ ] Check the eight-bit bus shift on one loud track, then several tracks feeding the same send. Compare Mix 00 with the unprocessed source at matched volume. Listen for clipping as the sends add up. Repeat at defaults and check a quiet piano decay.
 - [ ] At the defaults, alternate loud bright notes with quiet piano chords. Listen for sharp breakup, gain pumping or a sudden jump as Alias reaches zero. Check that the quiet texture returns after the loud notes stop.
 - [ ] At Mix 200, compare Spread alone and Reverb alone with the previous build. Listen for excessive dullness on high notes, and check that the room still sounds wide at Mix 70.
 
@@ -122,6 +124,7 @@ Unmute it everywhere.
 ## CPU
 
 - [ ] On the same busy project that previously glitched, compare late blocks and repeated or dropped audio blocks with the same tracks and levels. Use `python sdk.py profile late --watch 60 --no-reset` during playback on a profiling build. Check the defaults and a heavy patch with Noise and Saturation active.
+- [ ] The isolated callback benchmark excludes the SDK input and output shifts. Check live playback as well as mean and peak for this commit.
 
 - [ ] Follow [hardware profiling](https://github.com/etcetc000/open-xy/blob/staging/docs/profiling.md):
       a profiling build from committed source, every required workload collected, and the readout

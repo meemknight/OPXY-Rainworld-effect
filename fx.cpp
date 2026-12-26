@@ -57,16 +57,19 @@ inline u32 driftClock(State& s, u32 nominal) {
 i32 noiseLimit(i32 envelope) {
     return static_cast<i32>((static_cast<u32>(envelope)*52429u)>>18);
 }
-/// Scale Q31 by a nonnegative Q31 gain. Keep the high word (Q30), with
-/// at most one Q31 count lost. The bias makes the shift nonnegative.
-i32 scaleQ31(i32 x, i32 gain_q31) {
-    const opxy::i64 product=opxy::q31::wide(x,gain_q31);
-    const i32 hi=static_cast<i32>((product+(opxy::i64{1}<<62))>>32)-1073741824;
-    return hi*2;
-}
-/// Average stereo Q31 with sign-preserving shifts. Error is at most one Q31 count.
+/// Floor of the stereo Q31 mean, including the carry when both words are odd.
 inline i32 centerSample(i32 left, i32 right) {
-    return (left>>1)+(right>>1);
+    return (left & right)+((left ^ right)>>1);
+}
+/// Interpolate two Q31 samples at a Q14 gain in 0..16384. Blend their
+/// signed high words and unsigned low words separately with 32-bit products.
+/// The low result stays in 0..65535 and equal inputs pass exactly.
+inline i32 blend(i32 dry, i32 processed, i32 amount) {
+    const i32 dryLow=dry & 65535;
+    const i32 wetLow=processed & 65535;
+    const i32 low=dryLow-((dryLow*amount)>>14)+((wetLow*amount)>>14);
+    const i32 high=(dry>>16)*(65536-4*amount)+(processed>>16)*(4*amount);
+    return high+low;
 }
 // Seven 256-word rings, one full-rate reflection line, one full-rate
 // octave line and two 64-word scratch blocks (grain and octave).
@@ -488,32 +491,34 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
     if (verb && s.reverb_valid<2048) s.reverb_valid+=opxy::block_frames;
     // Even at zero Mix the delay histories above must advance.
     if (!wet) return;
-    if (wet<=16384) {
-        const i32 amount=wet==16384 ? 32767 : wet*2;
-        // A 16-bit return times the 15-bit amount is exact in Q31.
-        const i32 dry_gain=(32767-amount)*65536, wet_gain=amount*2;
-        if (!dry_gain) {
-            for (u32 n=0;n<opxy::block_frames;++n) {
-                left[n]=wet_l[n]*wet_gain;
-                right[n]=wet_r[n]*wet_gain;
-            }
-            return;
-        }
-        for (u32 n=0;n<opxy::block_frames;++n) {
-            left[n]=scaleQ31(left[n],dry_gain)+wet_l[n]*wet_gain;
-            right[n]=scaleQ31(right[n],dry_gain)+wet_r[n]*wet_gain;
-        }
-    } else {
-        const i32 fade=wet-16384;
-        const i32 liftGain=fade/5;
-        const i32 strip=fade+liftGain;
-        const i32 boost=16384+liftGain;
+    // The Q15 layers change the high word of the mono input. Put its
+    // low word back so quiet sends retain the full original waveform.
+    if (wet<16384) {
         for (u32 n=0;n<frames;++n) {
-            const i32 input=centerSample(left[n],right[n])>>16;
-            const i32 removed=input*strip;
-            left[n]=saturate((wet_l[n]*boost-removed+8192)>>14)*65536;
-            right[n]=saturate((wet_r[n]*boost-removed+8192)>>14)*65536;
+            const i32 detail=centerSample(left[n],right[n]) & 65535;
+            left[n]=blend(left[n],wet_l[n]*65536+detail,wet);
+            right[n]=blend(right[n],wet_r[n]*65536+detail,wet);
         }
+        return;
+    }
+    if (wet==16384) {
+        for (u32 n=0;n<frames;++n) {
+            const i32 detail=centerSample(left[n],right[n]) & 65535;
+            left[n]=wet_l[n]*65536+detail;
+            right[n]=wet_r[n]*65536+detail;
+        }
+        return;
+    }
+    // Above the midpoint fade the entire original, including its low
+    // word, and lift only the difference. Accumulate in Q29 for headroom.
+    const i32 fade=wet==32767 ? 16384 : wet-16384;
+    const i32 boost=16384+fade/5;
+    const i32 keep=16384-fade;
+    for (u32 n=0;n<frames;++n) {
+        const i32 mid=centerSample(left[n],right[n]);
+        const i32 offset=(((mid & 65535)*keep)>>16)-(mid>>16)*(boost-keep);
+        left[n]=opxy::q31::shift_left(wet_l[n]*boost+offset,2);
+        right[n]=opxy::q31::shift_left(wet_r[n]*boost+offset,2);
     }
 }
 

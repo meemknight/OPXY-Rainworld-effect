@@ -44,8 +44,8 @@ static bool hotAlias() {
             l[n]=r[n]=int(amplitude*std::sin((64*b+n)*6.283185307179586*2000/44100));
         block();
         for (unsigned n=0;n<64;++n) {
-            if (std::abs(l[n]/65534)>peak) peak=std::abs(l[n]/65534);
-            if (std::abs(r[n]/65534)>peak) peak=std::abs(r[n]/65534);
+            if (std::abs(l[n]>>16)>peak) peak=std::abs(l[n]>>16);
+            if (std::abs(r[n]>>16)>peak) peak=std::abs(r[n]>>16);
         }
     }
     if (peak<20000 || peak>=32767 || s.alias_trim<=0 || s.alias_trim>28672) return false;
