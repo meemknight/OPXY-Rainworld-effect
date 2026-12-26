@@ -1,7 +1,7 @@
 #include "../fx.cpp"
 #include <cstdio>
 #include <cmath>
-using namespace silt;
+using namespace rainworld;
 static opxy::i32 scratch[buffer_words], l[64],r[64], p[8];
 static State s;
 static void block() { process(s,{scratch,buffer_words},l,r,p); }

@@ -27,7 +27,7 @@ def shade(g):
     return 'none' if g is None else '#'+('%02X'%int(g))*3
 
 def emit(tag,attrs,fill,stroke=None,sw=1,node=None,at=(0,0)):
-    bind='' if node is None else f' id="silt_node_{node}" transform="matrix(1 0 0 1 {at[0]} {at[1]})"'
+    bind='' if node is None else f' id="rainworld_node_{node}" transform="matrix(1 0 0 1 {at[0]} {at[1]})"'
     # Bound affine elements keep their authored stroke width on the OP-XY.
     pen='' if stroke is None else f' stroke-width="{n(sw*scale if node is not None else sw)}"'
     lines.append(f'<{tag}{bind} {attrs} fill="{shade(fill)}" stroke="{shade(stroke)}"{pen}/>')
@@ -256,7 +256,7 @@ def scenery():
                 raise ValueError('The backdrop table stores grayscale only')
             node=offsets[0]+len(paints)
             paints.append((gray,fill=='none'))
-            layer.append(leaf.replace(' ',f' id="silt_node_{node}" transform="matrix(1 0 0 1 640 320)" ',1))
+            layer.append(leaf.replace(' ',f' id="rainworld_node_{node}" transform="matrix(1 0 0 1 640 320)" ',1))
         del lines[start:]
         layers.append(layer)
         offsets.append(offsets[0]+len(paints))
@@ -292,8 +292,8 @@ def build(target,index=0):
     if index not in range(len(names)):
         raise ValueError('Expected an initial background from 0 to 5')
     lines.clear()
-    lines.extend(['<g id="silt_panel">',
-                  page_header('silt',0).strip().replace('fill="#000000"/>','fill="#000000" stroke="none"/>',1),
+    lines.extend(['<g id="rainworld_panel">',
+                  page_header('rainworld',0).strip().replace('fill="#000000"/>','fill="#000000" stroke="none"/>',1),
                   '<!-- Canopy. Full-width room below both parameter rows. -->'])
     offsets,anchors,paints=world()
     if len(offsets)!=len(names)+1 or not offsets[-2]<=anchors['rotor']<offsets[-1]:

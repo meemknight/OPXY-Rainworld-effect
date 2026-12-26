@@ -2,9 +2,9 @@
 #include <opxy/hardware/Facts.hpp>
 #include <opxy/math/Q15.hpp>
 #include <opxy/math/Q31.hpp>
-#include <opxy_generated/silt/parameters.hpp>
+#include <opxy_generated/rainworld/parameters.hpp>
 
-namespace silt {
+namespace rainworld {
 namespace {
 using opxy::i32; using opxy::u32;
 const u32 mask = 2047;

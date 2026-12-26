@@ -22,8 +22,9 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 ## Firmware basics
 
 - [ ] The OP-XY boots, and stock engines, effects, the sequencer and project save/load work
-- [ ] RainWorld is in the effect list of tracks 15 and 16 (Shift + their track keys), under its name, and in
-      no other track's list
+- [ ] Shift + the track key on tracks 15 and 16 shows `rainworld` once. The old `silt` entry is absent.
+      Select the effect on each send and check that its animated page opens.
+- [ ] The effect is absent from all other tracks’ lists.
 
 ## Its page and controls
 
@@ -110,6 +111,7 @@ Unmute it everywhere.
       **qa** loads as last saved
 - [ ] Load **plain**: track 1 has its own sound, nothing of **qa** shows. Load **qa** again: all back
 - [ ] While playing, load **plain** and then **qa** again: nothing freezes, no stray values
+- [ ] On a build with the previous effect and page numbers, open a copy of a Silt project. Check that the send selects `rainworld` and recalls the eight knob positions.
 - [ ] If an SDK 1 Silt project is available, open a copy on the SDK 2 build. Check that the old Rate position now controls Saturation and Noise covers twice its old range. Set Saturation to 0 and halve the old Noise position to compare against full Rate.
 - [ ] Add RainWorld to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise and Saturation both at zero. Reload a saved project and check that its own settings remain in place.
 - [ ] On a firmware without RainWorld, open **qa**: it loads, and the rest of the project plays

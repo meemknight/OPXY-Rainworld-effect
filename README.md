@@ -52,7 +52,7 @@ python ../open-xy-silt-sdk2/sdk.py test --machine . --firmware
 
 The first command runs the C++17 host tests and builds the browser effect. The second also checks the native module with the pinned Blackfin tools. The SDK builds the parameter header automatically. For editor completion, run `python ../open-xy-silt-sdk2/sdk.py definition generate --machine .` and add `.opxy/generated` to your include paths.
 
-For the SDK workbench, build an effect with `python ../open-xy-silt-sdk2/sdk.py preview --machine . --out ../open-xy-silt-sdk2/local/silt-preview-001` using a fresh output directory. Load it beside a synth as described in the [preview guide](https://github.com/etcetc000/open-xy/blob/staging/docs/preview.md#send-effects).
+For the SDK workbench, build an effect with `python ../open-xy-silt-sdk2/sdk.py preview --machine . --out ../open-xy-silt-sdk2/local/rainworld-preview-001` using a fresh output directory. Load it beside a synth as described in the [preview guide](https://github.com/etcetc000/open-xy/blob/staging/docs/preview.md#send-effects).
 
 ## Display and piano tester
 
@@ -70,7 +70,7 @@ Run `python ../silt/tools/pedals.py ../silt` from the SDK folder to regenerate t
 
 ## Older experimental projects
 
-RainWorld was previously called Silt. It keeps the machine ID `silt` and the same saved control slots.
+The OP-XY lists this effect as `rainworld`. Earlier builds used `silt`. Projects store numeric effect and page assignments, and all eight control slots are unchanged. For upgrades from Silt, use the layout from the first renamed build to retain those assignments. Presets and project companions that refer to `silt` by name may need to be recreated.
 
 Saturation takes the second encoder of page two. The SDK uses the short label `Saturate` and keeps the original `tape` ID for saved settings. Saved projects retain the knob position, so an old Speed of `1/2` or Rate of 100 loads with Saturation at 100. Turn Saturation down to 0 for the previous sound. Projects from before the Noise range doubled also need the old Noise position halved.
 

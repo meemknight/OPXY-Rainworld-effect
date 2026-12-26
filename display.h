@@ -2,9 +2,9 @@
 #include <opxy/dsp/Noise.hpp>
 #include <opxy/ui/ParameterHeader.hpp>
 
-#include <opxy_generated/silt/parameters.hpp>
+#include <opxy_generated/rainworld/parameters.hpp>
 
-namespace silt {
+namespace rainworld {
 /// Only the GUI owns the Q10 clocks and the independent route generator.
 struct DisplayState {
     opxy::draw::PageHeader header;
@@ -13,4 +13,4 @@ struct DisplayState {
     opxy::dsp::XorShift32 chooser;
     opxy::u32 backdrop, elapsed, ambient;
 };
-} // namespace silt
+} // namespace rainworld

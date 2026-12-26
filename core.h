@@ -1,7 +1,7 @@
 #pragma once
 #include <opxy/effect/Effect.hpp>
 #include <opxy/ui/AudioSnapshot.hpp>
-namespace silt {
+namespace rainworld {
 const opxy::u32 buffer_words = 8048;
 struct State {
     opxy::u32 activity; ///< Blocks of display activity left, 0..80.

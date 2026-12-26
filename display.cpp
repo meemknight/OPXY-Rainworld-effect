@@ -2,7 +2,7 @@
 
 #include "layout.h"
 
-namespace silt {
+namespace rainworld {
 namespace scene {
 using namespace opxy;
 using namespace opxy::draw;
@@ -408,4 +408,4 @@ inline void display(DisplayState& s, const opxy::EffectScreenInput& input, Frame
     scene::background(s, f, dt, reset);
     scene::chase(f, s, input);
 }
-} // namespace silt
+} // namespace rainworld

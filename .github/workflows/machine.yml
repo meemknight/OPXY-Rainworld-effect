@@ -30,6 +30,14 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y clang lld
           python -m pip install numpy==2.3.5
+      - name: Check OP-XY menu ID and display name
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          definition = json.loads(pathlib.Path("machine/definition.json").read_text())
+          if (definition["id"], definition["name"]) != ("rainworld", "RainWorld"):
+              raise SystemExit("Expected the OP-XY ID rainworld and the title RainWorld")
+          PY
       - name: Machine source, preview and sound checks
         run: python open-xy/sdk.py test --machine machine --cxx clang++ --host-cxx g++
   firmware:
