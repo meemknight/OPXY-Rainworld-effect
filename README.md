@@ -1,6 +1,12 @@
-# Silt
+# RainWorld
 
-Silt is an OP-XY send effect with a mono texture stage and stereo return for clock-driven aliasing, signal-dependent digital noise and a compact atmospheric tail. Its display fills the area below the SDK's two-row parameter header with an animated chase. New instances start with Alias 50, Mix 70, Spread 40 and Reverb 40 on the preview scales. Clock starts at 40 and Tone at 50. Noise and Saturation both start at 0.
+RainWorld is a free, unofficial send effect for the OP-XY. It aims to capture the lo-fi sound of the *Rain World* and *Rain World: Downpour* soundtracks.
+
+I’m not affiliated with Videocult, Akupara Games, or the creators of the game or its soundtracks. This project has no official endorsement.
+
+RainWorld combines clock-driven aliasing, signal-dependent noise and saturation with a spacious stereo reverb. An animated chase fills the display below the two rows of controls.
+
+New instances start with Alias 50, Mix 70, Spread 40 and Reverb 40 on the preview scales. Clock starts at 40 and Tone at 50. Noise and Saturation both start at 0.
 
 ## Controls
 
@@ -31,13 +37,13 @@ Noise adds randomized quantization error scaled and limited by the input envelop
 
 The wet path averages left and right before Noise and Alias. A hard-panned source reaches this stage 6 dB lower than an identical signal on both channels. Opposite-polarity channels cancel. Spread creates width from this mono texture with two independently delayed, interpolated taps. With Spread and Reverb off, the fully wet output is centered. Spread and the diffuse part of Reverb share a high-pass filter near 300 Hz. Both run at 11.025 kHz on four-frame averages. Two input allpasses feed four damped feedback delays. One delay moves slowly, updating its position every 512 input frames (11.6 ms). The effect interpolates the stereo return back to 44.1 kHz. Two opposite-polarity early reflections at 43.5 and 46.4 ms use the difference between adjacent full-rate samples to preserve brightness. From Spread 75 to 100, the bright reflections drop by up to 25% and the signal feeding the diffuse tail rises by up to 12.5%. The decay time stays the same. With Reverb off, Spread only controls the two moving taps. The processed path uses 16-bit samples and heavy settings can saturate.
 
-Silt mixes dry and wet inside the callback and declares `dryLevel` zero. At a full send, Mix blends the original stereo input into the processed return up to the midpoint. Beyond the midpoint the effect subtracts the same mono input from both return channels, preventing the original stereo difference from leaking into the isolated effect. The isolated return can be quiet when every effect is off. At partial send, and with multiple tracks or sends, the stock mixer also affects the result.
+RainWorld mixes dry and wet inside the callback and declares `dryLevel` zero. At a full send, Mix blends the original stereo input into the processed return up to the midpoint. Beyond the midpoint the effect subtracts the same mono input from both return channels, preventing the original stereo difference from leaking into the isolated effect. The isolated return can be quiet when every effect is off. At partial send, and with multiple tracks or sends, the stock mixer also affects the result.
 
 ## Audition and test
 
-Silt targets Open-XY SDK 2 and uses a schema 2 definition. CI pins [the tested SDK revision](https://github.com/etcetc000/open-xy/commit/a77247ab0a5bfff934ecf32e180072799e126f76).
+RainWorld targets Open-XY SDK 2 and uses a schema 2 definition. CI pins [the tested SDK revision](https://github.com/etcetc000/open-xy/commit/a77247ab0a5bfff934ecf32e180072799e126f76).
 
-Run these commands from Silt with the SDK checkout at `../open-xy-silt-sdk2`. Substitute your SDK 2 path if it differs.
+Run these commands from the machine folder with the SDK checkout at `../open-xy-silt-sdk2`. Substitute your SDK 2 path if it differs.
 
 ```sh
 python ../open-xy-silt-sdk2/sdk.py test --machine .
@@ -63,6 +69,8 @@ Run `python ../silt/tools/pedals.py ../silt` from the SDK folder to regenerate t
 [The previous Canopy pedal artwork](artwork/canopy-pedal.svg.fragment) is archived separately. It uses the original pedal layout and node assignments. Only the full-width panel is used by this build.
 
 ## Older experimental projects
+
+RainWorld was previously called Silt. It keeps the machine ID `silt` and the same saved control slots.
 
 Saturation takes the second encoder of page two. The SDK uses the short label `Saturate` and keeps the original `tape` ID for saved settings. Saved projects retain the knob position, so an old Speed of `1/2` or Rate of 100 loads with Saturation at 100. Turn Saturation down to 0 for the previous sound. Projects from before the Noise range doubled also need the old Noise position halved.
 

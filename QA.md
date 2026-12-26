@@ -1,6 +1,6 @@
-# Testing Silt on an OP-XY
+# Testing RainWorld on an OP-XY
 
-Checks to run on a device with a firmware that includes Silt, from top to bottom, in one project:
+Checks to run on a device with a firmware that includes RainWorld, from top to bottom, in one project:
 each section leaves the project ready for the next. To run only some sections, set up what their first
 line says. Host tests (`python ../open-xy-silt-sdk2/sdk.py test --machine .`) don't replace these: they can't hear
 the sound or see the screen.
@@ -11,18 +11,18 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 - Build a firmware with the machine ([building firmware](https://github.com/etcetc000/open-xy/blob/staging/docs/build.md#3-add-your-machine))
   and install it.
-- Create a new project, **plain**, without Silt: give track 1 a stock sound of its own and save it.
+- Create a new project, **plain**, without RainWorld: give track 1 a stock sound of its own and save it.
   Later steps load it as a project that never had the machine.
 - Create another new project, **qa**, for the pass: don't use a project you care about.
 - Track 1: a stock synth, with one note on step 1 lasting a whole bar, so it sounds all the time while
-  the sequencer plays. Track 15 (a send): Silt (Shift + track 15's key, then choose it). Turn track 1's
+  the sequencer plays. Track 15 (a send): RainWorld (Shift + track 15's key, then choose it). Turn track 1's
   send to track 15 up.
 - Press play, and leave it playing unless a step says otherwise.
 
 ## Firmware basics
 
 - [ ] The OP-XY boots, and stock engines, effects, the sequencer and project save/load work
-- [ ] Silt is in the effect list of tracks 15 and 16 (Shift + their track keys), under its name, and in
+- [ ] RainWorld is in the effect list of tracks 15 and 16 (Shift + their track keys), under its name, and in
       no other track's list
 
 ## Its page and controls
@@ -111,8 +111,8 @@ Unmute it everywhere.
 - [ ] Load **plain**: track 1 has its own sound, nothing of **qa** shows. Load **qa** again: all back
 - [ ] While playing, load **plain** and then **qa** again: nothing freezes, no stray values
 - [ ] If an SDK 1 Silt project is available, open a copy on the SDK 2 build. Check that the old Rate position now controls Saturation and Noise covers twice its old range. Set Saturation to 0 and halve the old Noise position to compare against full Rate.
-- [ ] Add Silt to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise and Saturation both at zero. Reload a saved project and check that its own settings remain in place.
-- [ ] On a firmware without Silt, open **qa**: it loads, and the rest of the project plays
+- [ ] Add RainWorld to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise and Saturation both at zero. Reload a saved project and check that its own settings remain in place.
+- [ ] On a firmware without RainWorld, open **qa**: it loads, and the rest of the project plays
 
 ## CPU
 
@@ -131,7 +131,7 @@ Unmute it everywhere.
 Once the machine's catalog entry is merged and released (the beta site from `staging`, open-xy.com from
 `main`; see [submitting a machine](https://github.com/etcetc000/open-xy/blob/staging/docs/catalog.md#submit-a-machine)):
 
-- [ ] The machine list shows Silt as Community, with its name, maintainer and description
+- [ ] The machine list shows RainWorld as Community, with its name, maintainer and the description from `machine.json`
 - [ ] Filtering by its kind (effects) lists it, and filtering by the other kinds doesn't
 - [ ] Searching its name, and each of its keywords, finds it; its details panel lists its keywords, and
       clicking one lists it among that keyword's machines
