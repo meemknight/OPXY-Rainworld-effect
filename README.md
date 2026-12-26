@@ -1,10 +1,10 @@
 # Silt
 
-Silt is an OP-XY send effect with a mono texture stage and stereo return for sample-rate reduction, signal-dependent digital noise and a compact atmospheric tail. It uses the stock effect page. New instances start with Alias 50, Mix 70, Spread 40 and Reverb 40 on the preview scales. Clock starts at 40, Tone at 50, Noise at 0 and Rate at 100.
+Silt is an OP-XY send effect with a mono texture stage and stereo return for sample-rate reduction, signal-dependent digital noise and a compact atmospheric tail. Its display fills the area below the SDK's two-row parameter header with an animated chase. New instances start with Alias 50, Mix 70, Spread 40 and Reverb 40 on the preview scales. Clock starts at 40, Tone at 50, Noise at 0 and Rate at 100.
 
 ## Controls
 
-Press an encoder to switch between pages. SDK 2 uses the stock two-digit caption (00 through 99). Mix reaches the full processed signal at the midpoint and isolates the effect at maximum. The piano preview labels these positions 100 and 200.
+Press an encoder to switch between pages. The OP-XY header uses the SDK two-digit scale (00 through 99). The tester sliders use 0 through 100, or 0 through 200 for Mix. Mix reaches the full processed signal at the midpoint and isolates the effect at maximum. The piano preview labels these positions 100 and 200.
 
 | Page | Control | Sound |
 | --- | --- | --- |
@@ -42,7 +42,19 @@ The first command runs the C++17 host tests and builds the browser effect. The s
 
 For the SDK workbench, build an effect with `python ../open-xy-silt-sdk2/sdk.py preview --machine . --out ../open-xy-silt-sdk2/local/silt-preview-001` using a fresh output directory. Load it beside a synth as described in the [preview guide](https://github.com/etcetc000/open-xy/blob/staging/docs/preview.md#send-effects).
 
-On the development machine, `python ../open-xy/local/silt-audition/launch.py --open` starts the optional piano preview. It builds the SDK 2 effect, plays a synthesized phrase or local audio file and exposes all eight controls. It runs at 44.1 kHz and does not emulate the device mixer or CPU. Restart the launcher and reload the page after source changes.
+## Display and piano tester
+
+Canopy reserves the top 38 pixels for both rows of OP-XY settings. The six rooms occupy the remaining 480 × 182 pixels. A single uniform scale keeps the vents, animals and fan in proportion across the wider layout. A white field mouse escapes a crested lizard across three levels of a flooded factory. Each animal jumps gaps, climbs poles and disappears into a vent. Three lights follow the duct bend. After the lizard's last pulse, the vents stay dark for one second of active playback before the next chase starts on one of the seven other routes. Its random sequence is independent of the sound.
+
+All six backgrounds share Chainwell's platforms, vents and chase routes. While the page is visible, each room holds for seven seconds, then fades into the next over one second. The rooms cycle through Chainwell, Drydock, Outfall, Viaduct, Thicket and Dynamo, then return to Chainwell. The display changes the opacity of individual scenery shapes behind the platforms. In Outfall, two streams fall from the grates and break into spray and foam. Dynamo's fan turns once every 16 seconds. The cycle, water and fan continue during silence.
+
+One input activity word drives the chase and the weather. Eight stereo frames per block are sampled in rotation, with a 116 ms hold. Alias sets the rain density from a clear sky at zero to 32 streaks at maximum. Noise changes rain speed. Clock and Rate set the chase pace, Spread opens the gap and Reverb raises the mouse's jump. Quiet input pauses the chase and weather. Reduced motion holds the opening room and pose.
+
+From this machine folder, run `python ../open-xy/local/silt-audition/launch.py --open` on the development machine. Pick a starting room while the piano or a local file plays. The 1:1 button shows the complete 480 × 220 display at native size where space permits. Drag one of the four header columns or move its slider to edit the active value. Click the header or use the page buttons to switch pages.
+
+Run `python ../silt/tools/pedals.py ../silt` from the SDK folder to regenerate the artwork, layout and node count. An optional final argument from 0 to 5 selects the starting room. Each build includes all six rooms in a single SVG. Keep `panel.svg.fragment`, `layout.h` and `definition.json` together. The device and tester use the same C++ display callback. Hardware timing, font rasterization and the device mixer still need a device check.
+
+[The previous Canopy pedal artwork](artwork/canopy-pedal.svg.fragment) is archived separately. It uses the original pedal layout and node assignments. Only the full-width panel is used by this build.
 
 ## Older experimental projects
 

@@ -417,4 +417,21 @@ void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right, 
         }
     }
 }
+
+/// Publish a short activity hold for the display. Probe eight stereo frames
+/// per block, rotating the offset to avoid tracking the same waveform phase.
+/// This tap precedes the wet path and never modifies samples or controls.
+void process(State& s, opxy::Buffer b, opxy::Channel left, opxy::Channel right,
+             opxy::Parameters p, const opxy::AudioContext& audio) {
+    opxy::u32 signal=0;
+    for (opxy::u32 i=(s.write>>6)&7u;i<opxy::block_frames;i+=8) {
+        const opxy::i32 a=left[i], c=right[i];
+        signal|=static_cast<opxy::u32>((a^(a>>31))|(c^(c>>31)));
+    }
+    // Hold 80 blocks (116 ms) across note zero crossings. Allow quiet send levels.
+    if (signal>=2048u) s.activity=80;
+    else if (s.activity) --s.activity;
+    process(s,b,left,right,p);
+    audio.publish_word(0,s.activity);
+}
 }

@@ -60,6 +60,19 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 - [ ] Reset and switch effects with nonzero reverb, checking for stale sound
 - [ ] Check quiet and loud input at control extremes for unexpected distortion or jumps
 
+## Full-width display
+
+- [ ] Check that the two parameter rows occupy the top 38 pixels. Press an encoder and sweep all four positions on the second page. Switch back and confirm that the original values return. Watch for any overlap between the labels and the room, including during page changes.
+- [ ] With a sustained send, watch several chases. Confirm both figures run in both directions, grip poles and land on the deck edges. Check that the lizard follows the mouse into the same vent, the three pulses travel through the bend and the next route changes. At both minimum and maximum Clock and Rate, check for one second of dark vents between the last departure pulse and the first arrival pulse. Rain and scenery should keep moving. Listen for interruptions.
+- [ ] Check all four vent grilles at actual size. Look for clipped tails at the top and bottom, and check the rain and reflections across the full width. Sweep Clock, Rate, Noise, Spread and Reverb. Confirm a smooth change of pace and following distance and that high jumps stay below the header.
+- [ ] With silent input, watch for at least 49 seconds. Check that Chainwell, Drydock, Outfall, Viaduct, Thicket and Dynamo appear in order and wrap around. Each room should hold for seven seconds and fade smoothly into the next over one second. Look for flashes, leftover transparent shapes or fading foreground elements. Dynamo's fan should turn slowly around a fixed hub.
+- [ ] In Outfall, set Alias to zero and stop playback. Check that the two streams flow at different rhythms, with spray and foam below the grates. Watch both streams fade with the room. Starting in Outfall in the tester, enable reduced motion and check that the water stops.
+- [ ] Sweep Alias while watching the rain. At zero, check for no rain or rain splashes. At halfway, expect about half as many streaks as at maximum. At maximum, check both animals are still easy to follow.
+- [ ] Start and stop playback during a fade. The fade should finish smoothly each time, with no change to the background timing. Listen for interruptions during the transition.
+- [ ] In the local piano tester, select each starting room during playback. Compare the normal and 1:1 views. Check both edges of the room and the round fan housing. Drag each header column, then click the header to change pages.
+- [ ] Stop the input and let the tail decay. The chase and rain should pause even if Reverb still rings. Start playback with reduced motion and check that the room and characters stay fixed.
+- [ ] Alternate FX I and FX II with a signal on only one send. Check that the quiet send's animals stay still. Switch tracks and reset the machine, checking for a clean first frame.
+
 ## Parameter locks
 
 - [ ] Lock each control on a step (hold the step, turn the knob): it plays on that step, and the page

@@ -116,7 +116,21 @@
   "presets": {},
   "resources": {
     "bufferBytes": 32192,
-    "tailFrames": 441000
+    "tailFrames": 441000,
+    "display": {
+      "stateBytes": 52,
+      "stateAlignment": 4,
+      "paths": 0,
+      "points": 0,
+      "affine": 1,
+      "rgba": 1,
+      "nodes": 332,
+      "texts": 16,
+      "palette": 0,
+      "audioTransport": 1,
+      "audioWords": 1,
+      "audioMode": 0
+    }
   },
   "savedOrder": {
     "parameters": [
