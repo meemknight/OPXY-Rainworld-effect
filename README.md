@@ -88,6 +88,21 @@ The earlier Bits control occupied the same saved parameter slot. Existing experi
 
 ## Hardware
 
-Run [QA.md](QA.md) on an authorized device build. Host checks and browser playback do not establish device performance or acceptance. Before a catalog submission, follow the SDK hardware profiling guide and include the revision-bound CPU record, including both average and peak. Hardware timing for Saturation is pending.
+### OP-XY CPU measurements
+
+Three consecutive runs of the Open-XY SDK 2 effect benchmark (`opxy-effect-callback-v2`) on OS 1.2.1 measured [`b466495`](https://github.com/meemknight/OPXY-Rainworld-effect/commit/b4664957697390fd157dac8132e036cf197116c4). Each run processed 1,500 stereo blocks of 64 frames at the default settings.
+
+| Run | Mean block cost | Highest block cost |
+| --- | ---: | ---: |
+| 1 | 2.821% | 3.177% |
+| 2 | 2.823% | 3.192% |
+| 3 | 2.821% | 3.200% |
+| **Median mean and highest peak** | **2.821393%** | **3.199817%** |
+
+Both figures are within Open-XY’s 3.5% recommendation. The SDK accepted all three captures with the expected report count. These figures cover the effect callback alone. They exclude the SDK send-level shifts, stock mixing, graphics and other tracks. Heavy settings and live projects can cost more.
+
+Firmware SHA-256 `a726548a41e3be607375407b463ffef188d39270243a949382a3be70cde33a90`
+
+See [QA.md](QA.md) for the full device checklist, including quiet sends and busy projects, and [Open-XY’s profiling guide](https://github.com/etcetc000/open-xy/blob/staging/docs/profiling.md) for the measurement procedure.
 
 The source is covered by [LICENSE](LICENSE).
