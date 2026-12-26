@@ -116,7 +116,7 @@
   ],
   "presets": {},
   "resources": {
-    "bufferBytes": 32192,
+    "bufferBytes": 24064,
     "tailFrames": 441000,
     "display": {
       "stateBytes": 52,

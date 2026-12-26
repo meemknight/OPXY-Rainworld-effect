@@ -42,6 +42,9 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 ## Sound
 
+- [ ] At the defaults, alternate loud bright notes with quiet piano chords. Listen for sharp breakup, gain pumping or a sudden jump as Alias reaches zero. Check that the quiet texture returns after the loud notes stop.
+- [ ] At Mix 200, compare Spread alone and Reverb alone with the previous build. Listen for excessive dullness on high notes, and check that the room still sounds wide at Mix 70.
+
 - [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; Tone blends in an octave-down alias texture at low settings and brightens it at high settings
 - [ ] Sweep Noise from 0 to 100 on a sustained note. Check the original dark range below 50 and the brightening above 50. Stop the input and listen for leaks.
 - [ ] Set Alias, Spread and Reverb to zero and Mix to 100. From Noise 100 to 200, listen for a steady note and a fading bright texture. At 150 the grain should have half its peak amplitude. At 200 it should disappear. Jump between 0 and 200 and listen for bursts.
@@ -117,6 +120,8 @@ Unmute it everywhere.
 - [ ] On a firmware without RainWorld, open **qa**: it loads, and the rest of the project plays
 
 ## CPU
+
+- [ ] On the same busy project that previously glitched, compare late blocks and repeated or dropped audio blocks with the same tracks and levels. Use `python sdk.py profile late --watch 60 --no-reset` during playback on a profiling build. Check the defaults and a heavy patch with Noise and Saturation active.
 
 - [ ] Follow [hardware profiling](https://github.com/etcetc000/open-xy/blob/staging/docs/profiling.md):
       a profiling build from committed source, every required workload collected, and the readout

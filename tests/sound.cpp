@@ -82,13 +82,13 @@ static bool mixPrecision() {
 // Exercise dry history, both Mix ranges, ramps, ring
 // wraparound, resets with dirty memory and a long silent tail.
 static bool transitions() {
-    // Q15 checkpoints captured from 409ba52 at Rate 100. Preserve the same
-    // texture settings, original alias motion and 128-block control changes.
+    // Q15 reference using the original per-frame crossfade and linear
+    // interpolation formula with the eight-frame room and gain protection.
     const opxy::i32 baseline[16][2]={
-        {6465, -4373}, {6994, 10546}, {2869, 12858}, {-3086, 2549},
-        {2206, -951}, {-2003, 3834}, {2273, 9469}, {6289, -210},
-        {15532, -5080}, {-3735, -5502}, {-187, -912}, {96, 514},
-        {-47, -37}, {17, 39}, {67, -43}, {-12, 39},
+        {6465, -4373}, {6994, 10546}, {2322, 12873}, {-3244, 3435},
+        {1873, -2573}, {-1196, 2978}, {2392, 9688}, {6230, 687},
+        {15036, -5479}, {-3604, -8259}, {-158, -1039}, {19, 365},
+        {-36, 0}, {7, -28}, {13, -31}, {-13, 10},
     };
     opxy::u32 seed=17, sum=2166136261u;
     for (unsigned b=0;b<1024;++b) {
@@ -121,10 +121,10 @@ static bool transitions() {
         }
     }
     // Also protect every sample of the optimized signal against drift.
-    return sum==2270664083u;
+    return sum==2833007599u;
 }
 
-/// Check both channels against the auditioned output through delay wrap, Spread reversals,
+/// Check both channels against the per-frame reference through delay wrap, Spread reversals,
 /// and restarting Alias and Reverb at different positions in the audio buffer.
 static bool delayContinuity() {
     for (auto& sample : scratch) sample=12345;
@@ -148,7 +148,7 @@ static bool delayContinuity() {
             sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
         }
     }
-    return sum==1575836877u;
+    return sum==1364348441u;
 }
 
 /// Protect both bright reflections and the first four diffuse delay taps.
@@ -168,10 +168,10 @@ static bool firstReflections() {
             sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
         }
     }
-    return sum==4292471807u;
+    return sum==1055605773u;
 }
 
-/// A bipolar hit cancels in the four-frame average, isolating the two
+/// A bipolar hit cancels in the eight-frame average, isolating the two
 /// full-rate reflection taps. Its derivative spans a block boundary,
 /// and the right tap must read its last sample before the ring overwrites it.
 static bool brightReflections() {
@@ -207,7 +207,7 @@ static bool reverbDistance() {
     p[7]=1717986918;
     const opxy::i32 positions[]={0,0x60000000,0x70000000,0x7fffffff};
     const int early[]={4096,4096,3584,3072};
-    const int diffuse[]={526,526,558,591};
+    const int diffuse[]={263,263,279,295};
     for (unsigned i=0;i<4;++i) {
         initialize(s);
         p[6]=positions[i];
