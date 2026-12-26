@@ -10,6 +10,14 @@ using namespace opxy::draw;
 constexpr u32 tunnel = 384; ///< Q10 seconds for a trip between the vent and the wall.
 constexpr u32 gap = 576;    ///< Shortest chase delay, longer than one vent pulse.
 
+/// SDK control labels have eight characters. The two-row header has room
+/// for the full name while the saved parameter keeps its original ID.
+constexpr auto headerParameters = [] {
+    auto table = params::kTable;
+    table.entries[static_cast<u32>(params::Id::Tape)].label = "Saturation";
+    return table;
+}();
+
 /// The SDK two-row header positions its bars with simple rotations. Keep
 /// the text references in place and convert just the eight bar transforms.
 struct HeaderView {
@@ -64,7 +72,7 @@ inline void advance(DisplayState& s, const EffectScreenInput& input)
 {
     const auto v = input.slots();
     const u32 dt = static_cast<u32>(clamp(input.elapsed(), 0, 102));
-    // Keep the original full-rate chase pace. Speed affects only alias playback.
+    // Keep the original full-rate chase pace, independent of Saturation.
     const u32 pace = 23u + (static_cast<u32>(v[1]) >> 27);
     u32 ticks = (dt * pace + 16u) >> 5;
     // Noise's upper half trims the same bright grain, keeping rain speed steady.
@@ -388,7 +396,7 @@ inline void display(DisplayState& s, const opxy::EffectScreenInput& input, Frame
         scene::opening(s);
     }
     scene::HeaderView view{{}, f.texts, f.header};
-    ui::ParameterHeader<params::kTable>(s.header).draw(input, view, 0u);
+    ui::ParameterHeader<scene::headerParameters>(s.header).draw(input, view, 0u);
     for (u32 j = 0; j < 8; ++j) {
         affine(f, j, matrix(view.nodes[j]));
     }

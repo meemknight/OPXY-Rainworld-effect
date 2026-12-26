@@ -43,7 +43,6 @@ static bool monoReturn() {
 /// and effect isolation with a hard-panned signal and all layers bypassed.
 static bool routing() {
     for (auto& value : p) value=0;
-    p[5]=0x7fffffff;
     const opxy::i32 input=0x30000000;
     const opxy::i32 levels[]={0x20000000,0x40000000,0x7fffffff};
     for (auto mix : levels) {
@@ -101,7 +100,7 @@ static bool transitions() {
             }
             if (b==0 || b==256) p[0]=p[4]=0;
             p[4]>>=1;
-            p[5]=0x7fffffff;
+            p[5]=0;
             p[3]=b==0 ? 0 : b==128 ? 0x40000000 : b==256 ? 0x7fffffff : p[3];
         }
         for (unsigned n=0;n<64;++n) {
@@ -159,7 +158,6 @@ static bool firstReflections() {
     initialize(s);
     for (auto& value : p) value=0;
     p[3]=0x40000000;
-    p[5]=0x7fffffff;
     p[7]=1717986918;
     opxy::u32 sum=2166136261u;
     for (unsigned b=0;b<44;++b) {
@@ -181,7 +179,6 @@ static bool brightReflections() {
     for (auto& sample : scratch) sample=12345;
     for (auto& value : p) value=0;
     p[3]=0x40000000;
-    p[5]=0x7fffffff;
     p[7]=1717986918;
     const opxy::i32 reflection[]={4096*65534,-8191*65534,4096*65534};
     for (unsigned b=0;b<68;++b) {
@@ -198,6 +195,26 @@ static bool brightReflections() {
             if (l[n]!=(a<3 ? reflection[a] : 0)) return false;
             if (r[n]!=(c<3 ? -reflection[c] : 0)) return false;
         }
+    }
+    return true;
+}
+
+/// The first frame precedes every Spread tap. Inspect each reverb send
+/// before any feedback arrives, using a fresh impulse at each setting.
+static bool reverbDistance() {
+    for (auto& value : p) value=0;
+    p[3]=0x40000000;
+    p[7]=1717986918;
+    const opxy::i32 positions[]={0,0x60000000,0x70000000,0x7fffffff};
+    const int early[]={4096,4096,3584,3072};
+    const int diffuse[]={526,526,558,591};
+    for (unsigned i=0;i<4;++i) {
+        initialize(s);
+        p[6]=positions[i];
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=n ? 0 : 0x40000000;
+        block();
+        if (scratch[7*sz]!=early[i] || scratch[0]!=diffuse[i]) return false;
+        if (l[0]!=16384*65534 || r[0]!=l[0]) return false;
     }
     return true;
 }
@@ -260,55 +277,70 @@ static bool noiseTrim() {
     return true;
 }
 
-/// Exercise both heads through repeated wraps with a nonzero scratch buffer.
-static opxy::u32 playbackHash(opxy::i32 mode) {
-    for (auto& sample : scratch) sample=12345;
+/// Measure steady-state Saturation on both polarities with the other effects off.
+/// Check soft compression, continuity, full-scale headroom and exact bypass.
+static bool tapeResponse() {
     for (auto& value : p) value=0;
-    p[0]=0x7fffffff; p[1]=0x50000000; p[3]=0x40000000;
-    p[5]=mode;
-    initialize(s);
-    opxy::u32 seed=733, sum=2166136261u;
-    for (unsigned b=0;b<256;++b) {
-        for (unsigned n=0;n<64;++n) {
-            seed=1664525u*seed+1013904223u;
-            l[n]=r[n]=static_cast<opxy::i32>(seed>>3)-268435456;
+    p[3]=0x40000000;
+    const opxy::i32 settings[]={0,0x20000000,0x40000000,0x60000000,0x7fffffff};
+    int lastPeak=32768;
+    for (auto amount : settings) {
+        p[5]=amount;
+        initialize(s);
+        int last=0;
+        for (int x=0;x<=32768;x+=128) {
+            const int pos=x==32768 ? 32767 : x;
+            for (unsigned n=0;n<64;++n) l[n]=r[n]=(n<32 ? pos : -x)*65536;
+            block();
+            const int out=l[28]/65534;
+            if (l[28]!=r[28] || out<last || std::abs(out+l[60]/65534)>1) return false;
+            if (!amount && out!=pos) return false;
+            if (amount==0x7fffffff && x==256 && out<2*x) return false;
+            last=out;
         }
-        block();
-        for (auto value : l) sum=(sum^static_cast<opxy::u32>(value))*16777619u;
+        if (last>=lastPeak) return false;
+        lastPeak=last;
     }
-    return sum;
+    // Sweep from maximum to zero across block boundaries. No polarity
+    // wrap on the loudest signal, and no stored sample after bypass.
+    p[5]=0;
+    for (int k=0;k<110;++k) {
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=0x7fffffff;
+        block();
+        for (auto v:l) if (v<=0) return false;
+    }
+    return !s.tape && !s.tape_out && l[0]==32767*65534;
 }
 
-/// Compare each position to its independent audition build. Switch speeds
-/// mid-note and check that incompatible history is discarded before reading.
-static bool playbackModes() {
-    const opxy::i32 positions[]={0,0x20000000,0x40000000,0x60000000,0x7fffffff};
-    const opxy::u32 expected[]={395222975u,3662638153u,1579350361u,121209577u,2043863447u};
-    for (unsigned i=0;i<5;++i)
-        if (playbackHash(positions[i])!=expected[i]) return false;
-    const unsigned order[]={0,1,2,3,1,4,0,2};
-    for (auto index : order) {
-        p[5]=positions[index];
-        const bool slow=index==1 || index==2;
-        const unsigned chunk=slow ? 16 : 64;
-        for (unsigned b=0;b<192;++b) {
-            const bool wasSlow=longSlices(s.speed);
-            for (unsigned n=0;n<64;++n) l[n]=r[n]=(n&4) ? -70000000 : 70000000;
-            block();
-            if (s.alias_valid>2048 || s.alias_valid%16) return false;
-            if (longSlices(s.speed)!=wasSlow && (s.alias_valid!=chunk || !s.speed_fade)) return false;
-        }
-        if (s.speed!=static_cast<params::Speed>(index) || s.alias_valid!=2048 || s.speed_fade)
-            return false;
+/// A saturated hit carries into the next pair across a block boundary.
+/// Reset removes all memory. Mix zero must retain the original stereo input.
+static bool tapeHistory() {
+    for (auto& value : p) value=0;
+    p[3]=0x40000000; p[5]=0x7fffffff;
+    for (int pass=0;pass<2;++pass) {
+        initialize(s);
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=n>=62 ? 0x30000000 : 0;
+        block();
+        if (pass) initialize(s);
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=0;
+        block();
+        if (!pass && !(l[0]>l[1] && l[1]>0)) return false;
+        for (unsigned n=pass ? 0 : 2;n<64;++n) if (l[n] || r[n]) return false;
     }
+    initialize(s); p[3]=0;
+    for (unsigned n=0;n<64;++n) { l[n]=123456789; r[n]=987654321; }
+    block();
+    for (unsigned n=0;n<64;++n) if (l[n]!=123456789 || r[n]!=987654321) return false;
     return true;
 }
 
 int main() {
     if (!check(noiseTrim(),"Noise trim changed the grain or the original level")) return 1;
-    if (!check(playbackModes(),"Speed playback or history reset changed")) return 1;
+    if (!check(tapeResponse(),"Saturation compression, symmetry or bypass changed")) return 1;
+    if (!check(tapeHistory(),"Saturation lost continuity, reset or dry routing")) return 1;
     if (!check(brightReflections(),"full-rate reflections lost timing, polarity or isolation")) return 1;
     if (!check(firstReflections(),"first reverb reflections changed")) return 1;
+    if (!check(reverbDistance(),"high Spread changed the reverb balance or direct attack")) return 1;
     if (!check(noisePairs(),"Noise missed a short hit or leaked onto a silent frame")) return 1;
     if (!check(delayContinuity(),"delay output changed at wrap or restart")) return 1;
     for (int env=0;env<=32768;++env)
@@ -318,7 +350,7 @@ int main() {
     if (!check(routing(),"mono wet or stereo dry routing changed")) return 1;
     if (!check(transitions(),"stereo output changed across control transitions")) return 1;
     // Mix and Noise span 0 to 200 on the preview scales.
-    const int initial[8]={50,40,50,70,0,100,40,40};
+    const int initial[8]={50,40,50,70,0,0,40,40};
     for (unsigned i=0;i<8;++i) {
         const double travel=params::kTable[i].defaultWord/2147483647.0;
         const double displayed=travel*(i==3 || i==4 ? 200 : 100);
@@ -329,7 +361,7 @@ int main() {
     initialize(s);
     block();
     if(!check(s.alias==1 && s.clock==2 && s.tone==3 && s.mix==4 &&
-              s.noise==11 && s.speed==params::Speed::ShortReverse && s.spread==7 && s.reverb==8,
+              s.noise==11 && s.tape==6 && s.spread==7 && s.reverb==8,
               "saved control order or Q31 truncation changed")) return 1;
     p[0]=0x7fffffff; p[1]=-1; p[7]=0;
     block();
@@ -337,7 +369,7 @@ int main() {
               "control smoothing changed during automation")) return 1;
     for (unsigned i=0;i<8;++i) p[i]=0;
     for (unsigned i=0;i<buffer_words;++i) scratch[i]=123456;
-    p[1]=0x33333333; p[2]=0x40000000; p[4]=0; p[5]=0x7fffffff;
+    p[1]=0x33333333; p[2]=0x40000000; p[4]=p[5]=0;
     initialize(s);
     for (unsigned n=0;n<64;++n) { l[n]=123456789; r[n]=-123456789; }
     block();
@@ -362,7 +394,7 @@ int main() {
         }
     }
     if(!check(stereo_tail && early_energy>0 && late_energy<early_energy,"reverb must produce a decaying stereo tail")) return 1;
-    initialize(s); p[0]=0; p[7]=0; p[3]=0x40000000; p[4]=0; p[5]=0x7fffffff;
+    initialize(s); p[0]=0; p[7]=0; p[3]=0x40000000; p[4]=p[5]=0;
     for(unsigned n=0;n<64;++n) l[n]=r[n]=0x10000000;
     block();
     if(!check(l[40]>0x0fff0000 && l[40]<0x10010000,"clean wet path gain")) return 1;
@@ -431,17 +463,13 @@ int main() {
     p[6]=0; p[7]=0x7fffffff; initialize(s);
     for(unsigned b=0;b<40;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=0; block(); for(unsigned n=0;n<64;++n) if(!check(l[n]==0 && r[n]==0,"reset must hide old reverb memory")) return 1; }
     p[7]=0;
-    // Without Alias, sweeping Speed must leave the entire input untouched.
+    // Compare Alias on its own with the clean wet path.
     opxy::i32 baseline[64];
-    p[4]=0; p[5]=0x7fffffff; p[0]=p[6]=p[7]=0; p[3]=0x40000000;
+    p[4]=p[5]=0; p[0]=p[6]=p[7]=0; p[3]=0x40000000;
     initialize(s);
     for (unsigned b=0;b<10;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
     for(unsigned n=0;n<64;++n) baseline[n]=l[n];
-    initialize(s); p[5]=0x10000000;
-    for (unsigned b=0;b<10;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
-    for(unsigned n=0;n<64;++n)
-        if(!check(l[n]==baseline[n],"Speed must not alter the source without Alias")) return 1;
-    initialize(s); p[5]=0x7fffffff; p[0]=0x7fffffff;
+    initialize(s); p[0]=0x7fffffff;
     for (unsigned b=0;b<10;++b) { for(unsigned n=0;n<64;++n) l[n]=r[n]=static_cast<opxy::i32>(400000000.0*std::sin((b*64+n)*0.43)); block(); }
     bool alias_changes=false; for(unsigned n=0;n<64;++n) alias_changes |= l[n]!=baseline[n];
     if(!check(alias_changes,"alias control must alter waveform independently")) return 1;
@@ -449,7 +477,7 @@ int main() {
     // away from saturation. Compare the added layer against the same dry run.
     opxy::i32 half_alias[64], no_alias[64];
     p[1]=0x40000000; p[2]=0x7fffffff; p[3]=0x40000000;
-    p[4]=p[6]=p[7]=0; p[5]=0x7fffffff;
+    p[4]=p[5]=p[6]=p[7]=0;
     for (unsigned mode=0;mode<3;++mode) {
         p[0]=mode==0?0:mode==1?0x40000000:0x7fffffff;
         initialize(s);
@@ -479,7 +507,7 @@ int main() {
     // A 1 kHz input and a 9.2 kHz sample clock create an image near
     // 8.2 kHz. Low Tone should add energy near half that image frequency.
     static double samples[2][8192];
-    p[0]=0x7fffffff; p[5]=0x7fffffff; p[3]=0x40000000; p[1]=1288490188; p[4]=p[6]=p[7]=0;
+    p[0]=0x7fffffff; p[5]=0; p[3]=0x40000000; p[1]=1288490188; p[4]=p[6]=p[7]=0;
     for (unsigned mode=0;mode<2;++mode) {
         p[2]=mode ? 0x7fffffff : 0; initialize(s);
         for (unsigned block_index=0;block_index<160;++block_index) {

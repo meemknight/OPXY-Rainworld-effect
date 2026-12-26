@@ -5,6 +5,7 @@
 #include "../fx.cpp"
 
 #include <cstdio>
+#include <cstring>
 
 using namespace opxy;
 using namespace silt;
@@ -224,6 +225,9 @@ int main()
     if (!render() || state.time != still || frame.nodes[0].y != 0) {
         return fail("Unexpected motion on silent send");
     }
+    if (std::strcmp(frame.texts[9].chars, "saturation") != 0) {
+        return fail("Inactive Saturation title is incomplete");
+    }
     for (u32 level = 0; level <= 32; ++level) {
         input.slots[0] = level == 32 ? 0x7fffffff : static_cast<i32>(level << 26);
         if (!render() || (!level && (frame.nodes[8].paint != draw::Paint::hidden ||
@@ -389,6 +393,9 @@ int main()
     }
     if (frame.nodes[0].y != 18 * draw::unit) {
         return fail("The second parameter row did not settle");
+    }
+    if (std::strcmp(frame.texts[1].chars, "saturation") != 0) {
+        return fail("Active Saturation title is incomplete");
     }
     input.audio_count = 0;
     const auto stopped = state.time;

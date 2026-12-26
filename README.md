@@ -1,41 +1,35 @@
 # Silt
 
-Silt is an OP-XY send effect with a mono texture stage and stereo return for clock-driven aliasing, signal-dependent digital noise and a compact atmospheric tail. Its display fills the area below the SDK's two-row parameter header with an animated chase. New instances start with Alias 50, Mix 70, Spread 40 and Reverb 40 on the preview scales. Clock starts at 40, Tone at 50, Noise at 0 and Speed at `1/2`.
+Silt is an OP-XY send effect with a mono texture stage and stereo return for clock-driven aliasing, signal-dependent digital noise and a compact atmospheric tail. Its display fills the area below the SDK's two-row parameter header with an animated chase. New instances start with Alias 50, Mix 70, Spread 40 and Reverb 40 on the preview scales. Clock starts at 40 and Tone at 50. Noise and Saturation both start at 0.
 
 ## Controls
 
-Press an encoder to switch between pages. The OP-XY header uses the SDK two-digit scale (00 through 99) for continuous controls. The tester sliders use 0 through 100, or 0 through 200 for Mix and Noise. Both show a named setting for Speed. Mix reaches the full processed signal at the midpoint and isolates the effect at maximum. The piano preview labels these positions 100 and 200.
+Press an encoder to switch between pages. The OP-XY header uses the SDK two-digit scale (00 through 99) for continuous controls. The tester sliders use 0 through 100, or 0 through 200 for Mix and Noise. Mix reaches the full processed signal at the midpoint and isolates the effect at maximum. The piano preview labels these positions 100 and 200.
 
 | Page | Control | Sound |
 | --- | --- | --- |
 | 1 | Alias | Level of the filtered digital residue |
 | 1 | Clock | Residue sample clock, 2–14 kHz, before modulation |
-| 1 | Tone | Blends from the playback selected by Speed at 0 to the direct alias texture at 100 |
+| 1 | Tone | Blends from the octave-down alias texture at 0 to the direct alias texture at 100 |
 | 1 | Mix | 0 is dry, 100 is the full processed signal, 200 removes the original and lifts the effect layer by up to 20% |
 | 2 | Noise | Dark grain to 50, brightening to 100. From 100 to 200 the same bright grain fades to silence |
-| 2 | Speed | Plays the alias texture forward or in reversed slices |
-| 2 | Spread | Level of two slowly moving stereo taps |
+| 2 | Saturation | Rounds peaks and adds harmonics before Spread and Reverb. Zero bypasses saturation |
+| 2 | Spread | Level of two moving stereo taps. Above 75 the reverb sounds a little farther away |
 | 2 | Reverb | Reverb level and feedback, increasing together |
 
-For an initial Rain World-inspired setting, try Mix 70, Alias 50, Clock 60, Tone 50, Noise 30, Speed `1/2`, Spread 35 and Reverb 45. Clock 60 is approximately 9.2 kHz.
+For an initial Rain World-inspired setting, try Mix 70, Alias 50, Clock 60, Tone 50, Noise 30, Saturation 35, Spread 35 and Reverb 45. Clock 60 is approximately 9.2 kHz.
 
-To hear Speed clearly, play short piano notes with Alias at 90 and Tone near 0. Keep Mix near 125 to hear the original attack. Turn Tone up to blend the direct alias texture back in. With Tone at maximum or Alias off, Speed has no effect.
+To hear Saturation by itself, set Mix to 100 and turn Alias, Noise, Spread and Reverb down to zero. Play a chord with a sharp attack, then raise Saturation from 0 to 50 and 100. Listen for rounder peaks, a fuller sustain and more grit where the notes overlap. The result depends on the send level. At high settings loud sources can get quieter.
 
-| Speed | What you hear |
-| --- | --- |
-| `R23` | Short reversed slices, about 23 ms each |
-| `R93` | Longer reversed slices, about 93 ms each |
-| `R/2` | Long reversed slices at half speed |
-| `1/4` | Forward, roughly two octaves down |
-| `1/2` | Forward, roughly one octave down. This is the original sound |
+Saturation blends a soft-clipped signal into the mono path after Alias and Noise. It averages pairs at 22.05 kHz, applies more drive and level compensation as Saturation rises, and interpolates back to 44.1 kHz. The parallel clean component stays at full rate. This keeps the upper harmonics softer. At zero, the entire stage is skipped.
 
-Two overlapping playback heads share a 2,048-sample ring. The long reverse settings store samples at 11.025 kHz. Changing Speed briefly blends through the direct texture while the heads switch. The alias clock keeps its original subtle movement of up to 0.25%.
+Two overlapping heads play the alias residue at half speed to make the lower octave. The alias clock keeps its original subtle movement of up to 0.25%.
 
 Alias retains the original note underneath its added texture. A tracking filter and a second high-pass near 1.5 kHz reduce the original note in this layer. The added Alias signal rolls off gently above 9 kHz. The dry path stays unfiltered.
 
 Noise adds randomized quantization error scaled and limited by the input envelope. Each pair of frames shares an envelope update based on both input magnitudes. The grain filter runs at 22.05 kHz using the first input in each pair. The silence gate checks each frame. Zero adds no noise and the added texture stops with the input. Below 50, Noise emphasizes a dark filtered texture. From 50 to 100 the first sample in each pair gradually takes on a randomized polarity to restore the bright edge. Above 100 the texture stays at its brightest and only the limited grain is attenuated. Noise 150 gives half the grain amplitude, and Noise 200 leaves the source alone. On the OP-XY, 100 in the tester is halfway through the knob travel.
 
-The wet path averages left and right before Noise and Alias. A hard-panned source reaches this stage 6 dB lower than an identical signal on both channels. Opposite-polarity channels cancel. Spread creates width from this mono texture with two independently delayed, interpolated taps. With Spread and Reverb off, the fully wet output is centered. Spread and the diffuse part of Reverb share a high-pass filter near 300 Hz. Both run at 11.025 kHz on four-frame averages. Two input allpasses feed four damped feedback delays. One delay moves slowly, updating its position every 512 input frames (11.6 ms). The effect interpolates the stereo return back to 44.1 kHz. Two opposite-polarity early reflections at 43.5 and 46.4 ms use the difference between adjacent full-rate samples to preserve brightness. The processed path uses 16-bit samples and heavy settings can saturate.
+The wet path averages left and right before Noise and Alias. A hard-panned source reaches this stage 6 dB lower than an identical signal on both channels. Opposite-polarity channels cancel. Spread creates width from this mono texture with two independently delayed, interpolated taps. With Spread and Reverb off, the fully wet output is centered. Spread and the diffuse part of Reverb share a high-pass filter near 300 Hz. Both run at 11.025 kHz on four-frame averages. Two input allpasses feed four damped feedback delays. One delay moves slowly, updating its position every 512 input frames (11.6 ms). The effect interpolates the stereo return back to 44.1 kHz. Two opposite-polarity early reflections at 43.5 and 46.4 ms use the difference between adjacent full-rate samples to preserve brightness. From Spread 75 to 100, the bright reflections drop by up to 25% and the signal feeding the diffuse tail rises by up to 12.5%. The decay time stays the same. With Reverb off, Spread only controls the two moving taps. The processed path uses 16-bit samples and heavy settings can saturate.
 
 Silt mixes dry and wet inside the callback and declares `dryLevel` zero. At a full send, Mix blends the original stereo input into the processed return up to the midpoint. Beyond the midpoint the effect subtracts the same mono input from both return channels, preventing the original stereo difference from leaking into the isolated effect. The isolated return can be quiet when every effect is off. At partial send, and with multiple tracks or sends, the stock mixer also affects the result.
 
@@ -70,7 +64,7 @@ Run `python ../silt/tools/pedals.py ../silt` from the SDK folder to regenerate t
 
 ## Older experimental projects
 
-Speed takes the old Rate position on the second encoder of page two. Saved knob positions still load. The old Rate maximum selects `1/2`. To reproduce the earlier full-rate sound, choose `1/2` and halve the old Noise knob position. The old full-range sample-rate reduction is no longer available.
+Saturation takes the second encoder of page two. The SDK uses the short label `Saturate` and keeps the original `tape` ID for saved settings. Saved projects retain the knob position, so an old Speed of `1/2` or Rate of 100 loads with Saturation at 100. Turn Saturation down to 0 for the previous sound. Projects from before the Noise range doubled also need the old Noise position halved.
 
 Earlier versions processed stereo channels independently. Saved settings still load, but the wet signal now starts in mono. For wide sources, use a lower Mix to keep more of the original stereo image.
 
@@ -80,6 +74,6 @@ The earlier Bits control occupied the same saved parameter slot. Existing experi
 
 ## Hardware
 
-Run [QA.md](QA.md) on an authorized device build. Host checks and browser playback do not establish device performance or acceptance. Before a catalog submission, follow the SDK hardware profiling guide and include the revision-bound CPU record, including both average and peak. Hardware timing for Speed and extended Noise is pending.
+Run [QA.md](QA.md) on an authorized device build. Host checks and browser playback do not establish device performance or acceptance. Before a catalog submission, follow the SDK hardware profiling guide and include the revision-bound CPU record, including both average and peak. Hardware timing for Saturation is pending.
 
 The source is covered by [LICENSE](LICENSE).

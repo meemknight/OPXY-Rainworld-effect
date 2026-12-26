@@ -71,39 +71,19 @@
       "caption": "stock00to99"
     },
     {
-      "id": "speed",
-      "label": "Speed",
-      "default": 1,
+      "id": "tape",
+      "label": "Saturate",
+      "default": 0,
       "mapping": {
-        "kind": "enum",
-        "labels": [
-          {
-            "id": "shortReverse",
-            "label": "R23"
-          },
-          {
-            "id": "longReverse",
-            "label": "R93"
-          },
-          {
-            "id": "halfReverse",
-            "label": "R/2"
-          },
-          {
-            "id": "quarter",
-            "label": "1/4"
-          },
-          {
-            "id": "half",
-            "label": "1/2"
-          }
-        ]
+        "kind": "linear",
+        "minimum": 0,
+        "maximum": 1
       },
       "control": 1,
       "slot": 5,
       "unit": "none",
-      "caption": "enumLabel",
-      "description": "Playback of the low Tone layer. R23 and R93 reverse short and long slices. R/2 reverses at half speed. 1/4 and 1/2 play forward."
+      "caption": "stock00to99",
+      "description": "Saturation rounds peaks and adds warmth to the mono texture before Spread and Reverb. Zero bypasses saturation."
     },
     {
       "id": "spread",
@@ -181,15 +161,9 @@
         []
       ],
       [
-        "speed",
+        "tape",
         false,
-        [
-          "shortReverse",
-          "longReverse",
-          "halfReverse",
-          "quarter",
-          "half"
-        ]
+        []
       ],
       [
         "spread",

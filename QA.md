@@ -27,7 +27,7 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 ## Its page and controls
 
-- [ ] Alias, Clock, Tone, Mix, Noise, Speed, Spread and Reverb through their whole ranges, both directions: the sound follows, with no clicks, jumps or
+- [ ] Alias, Clock, Tone, Mix, Noise, Saturation, Spread and Reverb through their whole ranges, both directions: the sound follows, with no clicks, jumps or
       silence at the ends; the value shown reads in its unit (Hz, ms, %, a name)
 - [ ] Fast turns: the value keeps up, no flicker or slowdown
 - [ ] Controls with an alternate (an encoder press, a second page): pressing switches, the page shows
@@ -41,15 +41,16 @@ Report a failure with the section, the line and what you saw. A photo of the scr
 
 ## Sound
 
-- [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; with Speed at `1/2`, Tone blends in an octave-down alias texture at low settings and brightens it at high settings
+- [ ] Alias adds digital grit and Clock changes its pitch and raises its level gently towards maximum; Tone blends in an octave-down alias texture at low settings and brightens it at high settings
 - [ ] Sweep Noise from 0 to 100 on a sustained note. Check the original dark range below 50 and the brightening above 50. Stop the input and listen for leaks.
 - [ ] Set Alias, Spread and Reverb to zero and Mix to 100. From Noise 100 to 200, listen for a steady note and a fading bright texture. At 150 the grain should have half its peak amplitude. At 200 it should disappear. Jump between 0 and 200 and listen for bursts.
 - [ ] With Alias, Spread and Reverb off, play short, separated hits at low and high Noise. Listen for missing attacks and grain leaking into the gaps.
 - [ ] Sweep Noise slowly across 50 on a held chord. Check that the brighter edge comes in gradually and the grain stops when the input ends.
-- [ ] Play short notes with Alias high and Tone at zero. Turn Speed through `R23`, `R93`, `R/2`, `1/4` and `1/2`. Confirm that all five captions fit. Listen for short reverse, long reverse, half-speed reverse, then forward two octaves down and one octave down.
-- [ ] Hold a chord and move quickly between short and long slices. Listen for clicks, dropouts or stale notes. Repeat at maximum Tone, then with Alias off. Speed should have no audible effect in either case.
-- [ ] With Speed at `1/2` and other layers off, isolate Alias at browser Mix 200 (device maximum). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
+- [ ] With Mix at the midpoint and Alias, Noise, Spread and Reverb off, play repeated piano chords. Sweep Saturation through zero, halfway and maximum. Listen for increasing harmonics, rounder attacks and stronger sustain. Repeat at low and high send levels. Check for clicks and confirm that silence stays silent.
+- [ ] With Saturation at maximum, set Mix to zero and check the clean stereo input. Return Mix to the midpoint and raise Spread and Reverb. Listen for the saturated texture in the reflections and tail.
+- [ ] With Saturation and the other layers off, isolate Alias at browser Mix 200 (device maximum). Check that bass notes leave mostly grit and that a sustained chord has slight motion at intermediate Clock settings.
 - [ ] Play a bass note and a high chord together. Raise Spread and Reverb. Listen for a steady bass center, clear early reflections and a darker tail.
+- [ ] With Reverb high, play short chords and sweep Spread from 75 to 100 and back. The bright reflections should soften and the tail should come forward slightly. Check for clicks or a change in decay time. Turn Reverb off and confirm only the stereo taps remain.
 - [ ] With Spread and Reverb off, pan a source hard left, then hard right. Check that Mix 0 preserves the pan and the midpoint centers either source. Turn up Alias and Noise and check that the texture stays centered.
 - [ ] Start with a wide stereo source. Turn off the other layers and raise Mix to maximum. Listen for near silence on both channels. Raise Spread and Reverb separately and confirm each creates stereo from the centered return.
 - [ ] Hold a high note with Reverb at maximum and Spread off. Listen for stepping as the pitch moves, then release the note and check that the tail fades smoothly.
@@ -109,8 +110,8 @@ Unmute it everywhere.
       **qa** loads as last saved
 - [ ] Load **plain**: track 1 has its own sound, nothing of **qa** shows. Load **qa** again: all back
 - [ ] While playing, load **plain** and then **qa** again: nothing freezes, no stray values
-- [ ] If an SDK 1 Silt project is available, open a copy on the SDK 2 build. Check that the old Rate position now controls Speed and Noise covers twice its old range. Set Speed to `1/2` and halve the old Noise position to compare against full Rate.
-- [ ] Add Silt to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise at zero and Speed at `1/2`. Reload a saved project and check that its own settings remain in place.
+- [ ] If an SDK 1 Silt project is available, open a copy on the SDK 2 build. Check that the old Rate position now controls Saturation and Noise covers twice its old range. Set Saturation to 0 and halve the old Noise position to compare against full Rate.
+- [ ] Add Silt to a new track. Check that Alias and Tone start halfway up, Mix at 35% of its travel (70 in the preview), Clock, Spread and Reverb at 40%, Noise and Saturation both at zero. Reload a saved project and check that its own settings remain in place.
 - [ ] On a firmware without Silt, open **qa**: it loads, and the rest of the project plays
 
 ## CPU
@@ -120,7 +121,7 @@ Unmute it everywhere.
       kept with the commit it measured
 - [ ] Run `sdk.py profile report`: inspect both average CPU (`block_percent`) and worst observed block
       CPU (`peak_percent`), and the workload that produced the spike; a heaviest-setting average is not a peak
-- [ ] Also try loud stereo with Mix 200, Clock 47, Tone 0, Noise 100 and the other controls at maximum. Repeat at Clock 100, Tone 99, Noise 150 and Speed `R93`. Check for dropouts and compare against a centered mono send on a fresh instance.
+- [ ] Also try loud stereo with Mix 200, Clock 47, Tone 0, Noise 100 and the other controls at maximum. Repeat at Clock 100, Tone 99, Noise 150 and Saturation at maximum. Check for dropouts and compare against a centered mono send on a fresh instance.
 - [ ] Try all eight controls at maximum. Then keep the others high and set Tone to 99%, Mix just above the midpoint and Noise to half travel. Listen for dropouts on loud stereo input.
 - [ ] Before submitting, copy the complete generated `cpu` member into the catalog entry; resolve clipped
       or invalid peaks rather than omitting them. Hardware evidence still pending means submission is not ready
