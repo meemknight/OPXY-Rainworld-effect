@@ -1,13 +1,14 @@
 #pragma once
 #include <opxy/effect/Effect.hpp>
 namespace silt {
-const opxy::u32 buffer_words = 12880;
+const opxy::u32 buffer_words = 8048;
 struct State {
     opxy::u32 write, valid, phase_rate, phase_alias, mod_phase, ready, verb_motion, reverb_valid, alias_valid;
     opxy::u32 drift_rng, drift_blocks, noise_rng;
     opxy::i32 drift, drift_step, body_sum, air, space_sum;
     opxy::i32 alias, clock, tone, mix, noise, rate, spread, reverb;
     opxy::i32 held, alias_hold, alias_low, noise_env, noise_low, noise_warm, noise_dark, damp[4];
+    opxy::i32 lastL, lastR, prev, prevHi, lastGrain;
 };
 void initialize(State& state);
 void process(State& state, opxy::Buffer buffer, opxy::Channel left, opxy::Channel right, opxy::Parameters parameters);

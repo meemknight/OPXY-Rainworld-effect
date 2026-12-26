@@ -83,13 +83,13 @@ static bool mixPrecision() {
 // Exercise dry history, a full Rate bypass, both Mix ranges, ramps, ring
 // wraparound, resets with dirty memory and a long silent tail.
 static bool transitions() {
-    // Q15 samples from a scalar reference with the same 16-frame
-    // Spread steps and paired Noise and feedback updates.
+    // Q15 checkpoints from the auditioned quarter-rate stereo return
+    // and half-rate grain, with control changes every 128 blocks.
     const opxy::i32 baseline[16][2]={
-        {6465, -4373}, {6994, 10546}, {-4005, 15085}, {-404, 5846},
-        {-2053, -628}, {-2993, 408}, {2672, 9030}, {6451, 952},
-        {14098, -1299}, {3497, 3300}, {-929, -350}, {137, -112},
-        {183, -104}, {-13, -95}, {-108, 23}, {33, -9},
+        {6465, -4373}, {6994, 10546}, {-926, 13823}, {-2559, 3832},
+        {2023, -292}, {-2195, 4125}, {3091, 9409}, {6318, -123},
+        {12012, -2946}, {1720, 2622}, {-498, -746}, {-452, 489},
+        {-63, -164}, {-22, 65}, {31, -116}, {-14, -26},
     };
     opxy::u32 seed=17, sum=2166136261u;
     for (unsigned b=0;b<1024;++b) {
@@ -120,10 +120,10 @@ static bool transitions() {
         }
     }
     // Also protect every sample of the optimized signal against drift.
-    return sum==1302143167u;
+    return sum==1527468533u;
 }
 
-/// Check both channels against the scalar reference through delay wrap, Spread reversals,
+/// Check both channels against the auditioned output through delay wrap, Spread reversals,
 /// and restarting Alias and Reverb at different positions in the audio buffer.
 static bool delayContinuity() {
     for (auto& sample : scratch) sample=12345;
@@ -147,10 +147,10 @@ static bool delayContinuity() {
             sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
         }
     }
-    return sum==2824102803u;
+    return sum==1575836877u;
 }
 
-/// Protect the first stereo reflections of 7373744 before recirculation.
+/// Protect both bright reflections and the first four diffuse delay taps.
 /// Reverb is at 80 and Mix is at its midpoint. Check the first 44 blocks
 /// (2816 frames) of the impulse response, including all four delay taps.
 static bool firstReflections() {
@@ -168,7 +168,36 @@ static bool firstReflections() {
             sum=(sum^static_cast<opxy::u32>(r[n]))*16777619u;
         }
     }
-    return sum==2040851u;
+    return sum==4292471807u;
+}
+
+/// A bipolar hit cancels in the four-frame average, isolating the two
+/// full-rate reflection taps. Its derivative spans a block boundary,
+/// and the right tap must read its last sample before the ring overwrites it.
+static bool brightReflections() {
+    initialize(s);
+    for (auto& sample : scratch) sample=12345;
+    for (auto& value : p) value=0;
+    p[3]=0x40000000;
+    p[5]=0x7fffffff;
+    p[7]=1717986918;
+    const opxy::i32 reflection[]={4096*65534,-8191*65534,4096*65534};
+    for (unsigned b=0;b<68;++b) {
+        for (unsigned n=0;n<64;++n) l[n]=r[n]=0;
+        if (!b) {
+            l[62]=r[62]=0x40000000;
+            l[63]=r[63]=-0x40000000;
+        }
+        block();
+        if (!b) continue;
+        for (unsigned n=0;n<64;++n) {
+            const unsigned frame=b*64+n;
+            const unsigned a=frame-(1920+62), c=frame-(2048+62);
+            if (l[n]!=(a<3 ? reflection[a] : 0)) return false;
+            if (r[n]!=(c<3 ? -reflection[c] : 0)) return false;
+        }
+    }
+    return true;
 }
 
 /// Both halves of a pair must excite the Noise envelope. Input polarity
@@ -196,6 +225,7 @@ static bool noisePairs() {
 }
 
 int main() {
+    if (!check(brightReflections(),"full-rate reflections lost timing, polarity or isolation")) return 1;
     if (!check(firstReflections(),"first reverb reflections changed")) return 1;
     if (!check(noisePairs(),"Noise missed a short hit or leaked onto a silent frame")) return 1;
     if (!check(delayContinuity(),"delay output changed at wrap or restart")) return 1;
